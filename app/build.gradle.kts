@@ -50,6 +50,13 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     }
 }
 
+val githubOwner = (project.findProperty("cloudpool.github.owner") as? String)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("CLOUDPOOL_GITHUB_OWNER")?.takeIf { it.isNotBlank() }
+    ?: "karansauna21"
+val githubRepo = (project.findProperty("cloudpool.github.repo") as? String)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("CLOUDPOOL_GITHUB_REPO")?.takeIf { it.isNotBlank() }
+    ?: "CloudPool"
+
 android {
     namespace = "com.ksm.cloudpool"
     compileSdk = 36
@@ -58,8 +65,11 @@ android {
         applicationId = "com.ksm.cloudpool"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
+
+        buildConfigField("String", "GITHUB_OWNER", "\"${githubOwner.replace("\"", "")}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"${githubRepo.replace("\"", "")}\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -144,6 +154,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

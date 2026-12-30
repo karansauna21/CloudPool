@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CloudPool</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">ਹੋਮ</string>
+    <string name="nav_gallery">ਗੈਲਰੀ</string>
+    <string name="nav_files">ਫਾਈਲਾਂ</string>
+    <string name="nav_drives">ਡਰਾਈਵਾਂ</string>
+    <string name="nav_settings">ਸੈਟਿੰਗਾਂ</string>
+
+    <!-- Common actions -->
+    <string name="action_backup_now">ਹੁਣੇ ਬੈਕਅੱਪ ਕਰੋ</string>
+    <string name="action_sync_all">ਸਭ ਸਿੰਕ ਕਰੋ</string>
+    <string name="action_free_up_space">ਥਾਂ ਖਾਲੀ ਕਰੋ</string>
+    <string name="action_cleaner">ਕਲੀਨਰ</string>
+    <string name="action_vault">ਵਾਲਟ</string>
+
+    <!-- Widget -->
+    <string name="widget_description">ਸਾਂਝੀ Google Drive ਸਟੋਰੇਜ ਅਤੇ ਤੇਜ਼ ਬੈਕਅੱਪ ਬਟਨ ਦਿਖਾਉਂਦਾ ਹੈ।</string>
+    <string name="widget_title">CloudPool ਸਟੋਰੇਜ</string>
+    <string name="widget_no_accounts">ਕੋਈ Google Drive ਖਾਤਾ ਜੋੜੋ</string>
+    <string name="widget_backup_queued">ਬੈਕਅੱਪ ਕਤਾਰ ਵਿੱਚ…</string>
+    <string name="widget_accounts_count">%1$d ਡਰਾਈਵ</string>
+    <string name="widget_last_backup">ਆਖਰੀ: %1$s</string>
+    <string name="widget_never">ਕਦੇ ਨਹੀਂ</string>
+    <string name="widget_usage_format">%1$s / %2$s ਵਰਤੀ</string>
+
+    <!-- Language names -->
+    <string name="language_section_title">ਭਾਸ਼ਾ</string>
+    <string name="language_system">ਸਿਸਟਮ ਡਿਫਾਲਟ</string>
+    <string name="language_english">English</string>
+    <string name="language_punjabi">ਪੰਜਾਬੀ (Punjabi)</string>
+    <string name="language_hindi">हिन्दी (Hindi)</string>
+
+    <!-- GitHub Releases Updater -->
+    <string name="updates_section_title">ਅੱਪਡੇਟ</string>
+    <string name="updates_auto_check">ਰੋਜ਼ਾਨਾ ਅੱਪਡੇਟ ਚੈੱਕ ਕਰੋ</string>
+    <string name="updates_manual_check">ਅੱਪਡੇਟ ਚੈੱਕ ਕਰੋ</string>
+    <string name="updates_available_title">ਨਵਾਂ ਅੱਪਡੇਟ ਉਪਲਬਧ ਹੈ</string>
+    <string name="updates_download_apk">APK ਡਾਊਨਲੋਡ ਕਰੋ</string>
+    <string name="updates_open_github">GitHub ਖੋਲ੍ਹੋ</string>
+    <string name="updates_later">ਬਾਅਦ ਵਿੱਚ</string>
+</resources>

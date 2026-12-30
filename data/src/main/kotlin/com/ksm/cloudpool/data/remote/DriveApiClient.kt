@@ -211,6 +211,48 @@ class DriveApiClient(
         executeJson(request) { responseBody -> json.decodeFromString<DriveFileDto>(responseBody) }
     }
 
+    suspend fun updateFileBytes(
+        accessToken: String,
+        fileId: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): AppResult<DriveFileDto> = withContext(dispatchers.io) {
+        val url = "$UPLOAD_BASE_URL/files/$fileId".toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("uploadType", "media")
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        val body = bytes.toRequestBody(mimeType.ifBlank { "application/octet-stream" }.toMediaType())
+        val request = authedRequest(url.toString(), accessToken).patch(body).build()
+        executeJson(request) { responseBody -> json.decodeFromString<DriveFileDto>(responseBody) }
+    }
+
+    suspend fun findFileByNameInFolder(
+        accessToken: String,
+        name: String,
+        parentId: String?,
+    ): AppResult<DriveFileDto?> = withContext(dispatchers.io) {
+        val escapedName = name.replace("\\", "\\\\").replace("'", "\\'")
+        val query = buildString {
+            append("name = '$escapedName' and trashed = false")
+            if (!parentId.isNullOrBlank()) {
+                append(" and '$parentId' in parents")
+            }
+        }
+        val url = "$BASE_URL/files".toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("pageSize", "1")
+            .addQueryParameter("spaces", "drive")
+            .addQueryParameter("fields", "files($FILE_FIELDS)")
+            .build()
+        val request = authedRequest(url.toString(), accessToken).get().build()
+        when (val res = executeJson(request) { body -> json.decodeFromString<DriveFileListResponse>(body) }) {
+            is AppResult.Success -> AppResult.Success(res.data.files.firstOrNull())
+            is AppResult.Error -> res
+        }
+    }
+
     suspend fun downloadFile(
         accessToken: String,
         fileId: String,

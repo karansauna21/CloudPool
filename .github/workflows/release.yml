@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g., 1.0.0)'
+        description: 'Release version without leading v (e.g., 2.0.0)'
         required: false
-        default: '1.0.0'
+        default: '2.0.0'
         type: string
       build_debug:
         description: 'Also build a debug APK artifact'
@@ -55,7 +55,7 @@ jobs:
             TAG_NAME="${RAW_TAG}"
             IS_TAG="true"
           else
-            VERSION="${{ inputs.version || '1.0.0' }}"
+            VERSION="${{ inputs.version || '2.0.0' }}"
             TAG_NAME="v${VERSION}"
             IS_TAG="false"
           fi
@@ -145,12 +145,38 @@ jobs:
           path: release-output/*
           if-no-files-found: error
 
+      - name: Generate release notes
+        if: ${{ steps.meta.outputs.is_tag == 'true' }}
+        run: |
+          SHA256="$(cut -d ' ' -f 1 "release-output/${{ steps.meta.outputs.apk_name }}.sha256")"
+          python3 - <<PYEOF
+          from pathlib import Path
+          notes = """## CloudPool ${{ steps.meta.outputs.tag }}
+
+          ### Highlights in v2.0.0
+          - **GitHub In-App Update Checker:** Daily toggle + manual check, SHA-256 preview, and DownloadManager install flow (zero tracking).
+          - **Scheduled Auto-Backup & Selective Folder Rules:** Daily/Weekly WorkManager backups with Wi-Fi-only/charging controls and custom SAF folders.
+          - **Verified "Free Up Space" & Smart Duplicate Cleaner:** Safe local removal only for verified backups, plus SHA-256 exact & dHash near-duplicate cleanup.
+          - **Master Index Sync (Reinstall Protection):** Optional AES-256-GCM encrypted catalog to remember backups across fresh installs.
+          - **App Lock & Private Encrypted Vault:** Biometric + PBKDF2 PIN lock (`FLAG_SECURE`) and client-side streaming AES-256-GCM Vault.
+          - **Timeline, Localization & Widget:** Month/Year Gallery timeline with smart filters, English / ਪੰਜਾਬੀ / हिन्दी support, and Jetpack Glance Home Screen Widget.
+
+          ### APK Verification
+          - **File:** `${{ steps.meta.outputs.apk_name }}`
+          - **SHA-256:** `${SHA256}`
+
+          See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ steps.meta.outputs.tag }}/CHANGELOG.md) for full details.
+          """
+          Path("release-notes.md").write_text("\n".join(line.lstrip() for line in notes.splitlines()).strip() + "\n", encoding="utf-8")
+          PYEOF
+
       - name: Publish GitHub Release
         if: ${{ steps.meta.outputs.is_tag == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: CloudPool ${{ steps.meta.outputs.tag }}
+          body_path: release-notes.md
           generate_release_notes: true
           files: |
             release-output/${{ steps.meta.outputs.apk_name }}

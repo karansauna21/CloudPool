@@ -51,6 +51,12 @@ Managing files across multiple free **15 GB** Google Drive accounts is frustrati
 | **⏱️ Persistent Transfers Queue** | WorkManager-backed queue with active/completed/failed filters, pause, resume, cancel, retry, Wi-Fi-only toggle, foreground `dataSync` notifications, and exponential backoff. |
 | **🎬 Built-in Viewers** | Pinch-to-zoom image viewer (`1x–5x`), **Media3 ExoPlayer** video/audio player (local & authenticated Drive streaming), and lightweight text/code viewer with line numbers & soft-wrap. |
 | **🎨 Material 3 & True AMOLED** | System, Light, Dark, and pure **`#000000` AMOLED** themes with Android 12+ dynamic wallpaper colors and monochrome adaptive icon support. |
+| **🗓️ Scheduled Auto-Backup & Folder Rules** | Periodic Daily/Weekly WorkManager backups (Wi-Fi-only, optional charging, battery-not-low) plus per-folder include/exclude toggles and custom SAF trees. |
+| **🧹 Verified Free Up Space & Cleaner** | Reclaims phone storage only for strictly verified backups (Drive untouched), plus SHA-256 exact & dHash similar duplicate cleaner keeping at least one original safe. |
+| **♻️ Master Index Reinstall Protection** | Optional AES-256-GCM encrypted JSON catalog synced to `CloudPool Backup/.index/` so a new phone immediately remembers existing Drive backups. |
+| **🔒 App Lock & Encrypted Vault** | Biometric + PBKDF2 PIN lock (`FLAG_SECURE`) and streaming client-side **AES-256-GCM** encrypted Vault under `CloudPool Backup/Vault/` with instant temp wipe. |
+| **🗓️ Timeline, i18n & Glance Widget** | Month/Year Gallery timeline + smart filter chips, **English / ਪੰਜਾਬੀ / हिन्दी** localization, and Material 3 Home Screen storage widget with quick **Backup Now**. |
+| **🔔 Account Health & GitHub Updater** | Low-quota & re-auth alerts with Drives badge, plus a zero-tracking **GitHub Releases in-app updater** with SHA-256 checksum preview and `DownloadManager` support. |
 
 ---
 
@@ -68,7 +74,7 @@ flowchart LR
 ```
 
 - **RAM-only OAuth tokens:** Access tokens live strictly in `AccessTokenCache` (memory only) and refresh silently via Play Services.
-- **Offline Room v4 index:** Persists only account identity, quota, active state, sync cursors (`changesPageToken`), file metadata, dedup receipts, and transfer queue.
+- **Offline Room v6 index:** Persists only account identity, quota, active state, sync cursors (`changesPageToken`), file metadata, dedup receipts, folder rules, vault item metadata, and transfer queue.
 - **Automatic subfolder sorting:** `CloudPool Backup/` → `Screenshots`, `Images`, `Videos`, `Music`, `PDFs`, `Docs`, `Apps`, `Archives` (automatically skips hidden dot-folders, caches, `Android/data`, and `Android/obb`).
 
 ---
@@ -76,13 +82,13 @@ flowchart LR
 ## 📥 Download & Install
 
 1. Go to **[GitHub Releases](https://github.com/karansauna21/CloudPool/releases/latest)**.
-2. Download **`CloudPool-v1.0.0.apk`** (and optional `.sha256` checksum to verify integrity).
+2. Download **`CloudPool-v2.0.0.apk`** (and optional `.sha256` checksum to verify integrity).
 3. Install the APK on Android **8.0 (API 26)** or newer.
 4. *(If building your own signed APK, follow [SETUP_DRIVE.md](SETUP_DRIVE.md) to register your keystore's SHA-1 in Google Cloud Console.)*
 
 > **Verify APK checksum (optional):**
 > ```bash
-> sha256sum -c CloudPool-v1.0.0.apk.sha256
+> sha256sum -c CloudPool-v2.0.0.apk.sha256
 > ```
 
 ---
@@ -103,7 +109,8 @@ flowchart LR
 | :--- | :--- |
 | **Language & UI** | Kotlin `2.2.21` · Jetpack Compose BOM `2025.12.00` · Material 3 |
 | **Build & SDK** | AGP `8.13.0` · Gradle `8.13` · `minSdk 26` · `compileSdk / targetSdk 36` · JVM `17` |
-| **Storage & Sync** | Room `2.8.0` (KSP, exported schemas `1–4`) · DataStore `1.1.7` · WorkManager `2.11.0` |
+| **Storage & Sync** | Room `2.8.0` (KSP, exported schemas `1–6`) · DataStore `1.1.7` · WorkManager `2.11.0` |
+| **Security & UX** | AndroidX Biometric `1.1.0` · AppCompat `1.7.1` (`en`/`pa`/`hi`) · Jetpack Glance `1.1.1` |
 | **Network & Auth** | OkHttp `4.12.0` · Kotlinx Serialization `1.9.0` · Play Services Auth `21.5.1` |
 | **Media & Images** | Media3 ExoPlayer `1.8.0` · Coil `3.3.0` (256 MB offline disk cache) |
 
@@ -131,7 +138,7 @@ CloudPool/
 # Build debug APK
 ./gradlew :app:assembleDebug
 
-# Run JVM unit tests (classification, dedup, failover, Zip-Slip & verified copy)
+# Run all JVM unit tests (classification, folder rules, dedup, failover, Free Up eligibility, Master Index, Vault, SemVer updater & Zip-Slip)
 ./gradlew :core:common:test :domain:test testDebugUnitTest
 
 # Export Room schemas

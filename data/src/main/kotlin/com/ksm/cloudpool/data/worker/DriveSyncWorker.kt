@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.ksm.cloudpool.core.common.AppDispatchers
 import com.ksm.cloudpool.core.common.AppResult
+import com.ksm.cloudpool.data.alerts.AccountHealthMonitor
 import com.ksm.cloudpool.data.auth.AccessTokenCache
 import com.ksm.cloudpool.data.auth.GoogleDriveAuthClient
 import com.ksm.cloudpool.data.local.CloudPoolDatabase
@@ -68,6 +69,8 @@ class DriveSyncWorker(
                 is AppResult.Error -> anyTransientFailure = true
             }
         }
+
+        AccountHealthMonitor(applicationContext).evaluateAndNotify(accountRepo.getAccounts())
 
         return if (anyTransientFailure) Result.retry() else Result.success()
     }

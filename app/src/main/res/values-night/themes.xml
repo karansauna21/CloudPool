@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.CloudPool" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.CloudPool" parent="Theme.AppCompat.DayNight.NoActionBar" />
 
     <style name="Theme.CloudPool.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_bg_dark</item>

@@ -6,14 +6,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ksm.cloudpool.data.local.dao.BackupFolderRuleDao
 import com.ksm.cloudpool.data.local.dao.BackupReceiptDao
 import com.ksm.cloudpool.data.local.dao.DriveAccountDao
 import com.ksm.cloudpool.data.local.dao.DriveFileDao
 import com.ksm.cloudpool.data.local.dao.TransferDao
+import com.ksm.cloudpool.data.local.dao.VaultItemDao
+import com.ksm.cloudpool.data.local.entity.BackupFolderRuleEntity
 import com.ksm.cloudpool.data.local.entity.BackupReceiptEntity
 import com.ksm.cloudpool.data.local.entity.DriveAccountEntity
 import com.ksm.cloudpool.data.local.entity.DriveFileEntity
 import com.ksm.cloudpool.data.local.entity.TransferEntity
+import com.ksm.cloudpool.data.local.entity.VaultItemEntity
 
 @Database(
     entities = [
@@ -21,8 +25,10 @@ import com.ksm.cloudpool.data.local.entity.TransferEntity
         DriveFileEntity::class,
         BackupReceiptEntity::class,
         TransferEntity::class,
+        BackupFolderRuleEntity::class,
+        VaultItemEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = true,
 )
 abstract class CloudPoolDatabase : RoomDatabase() {
@@ -30,6 +36,8 @@ abstract class CloudPoolDatabase : RoomDatabase() {
     abstract fun driveFileDao(): DriveFileDao
     abstract fun backupReceiptDao(): BackupReceiptDao
     abstract fun transferDao(): TransferDao
+    abstract fun backupFolderRuleDao(): BackupFolderRuleDao
+    abstract fun vaultItemDao(): VaultItemDao
 
     companion object {
         private const val DB_NAME = "cloudpool.db"
@@ -134,13 +142,49 @@ abstract class CloudPoolDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS backup_folder_rules (
+                        folderKey TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        isIncluded INTEGER NOT NULL DEFAULT 1,
+                        isCustomSaf INTEGER NOT NULL DEFAULT 0,
+                        safTreeUri TEXT
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS vault_items (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        obfuscatedName TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        originalSizeBytes INTEGER NOT NULL,
+                        encryptedSizeBytes INTEGER NOT NULL,
+                        driveAccountEmail TEXT NOT NULL,
+                        driveFileId TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): CloudPoolDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 CloudPoolDatabase::class.java,
                 DB_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
     }

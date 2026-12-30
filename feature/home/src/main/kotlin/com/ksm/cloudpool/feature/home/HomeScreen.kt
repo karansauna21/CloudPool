@@ -21,8 +21,10 @@ import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -49,11 +51,16 @@ import com.ksm.cloudpool.core.common.ByteFormat
 import com.ksm.cloudpool.core.common.FileCategory
 import com.ksm.cloudpool.core.designsystem.component.EmptyState
 import com.ksm.cloudpool.core.designsystem.component.StorageQuotaBar
+import com.ksm.cloudpool.domain.model.AutoBackupSchedule
+import com.ksm.cloudpool.domain.model.BackupPreferences
 import com.ksm.cloudpool.domain.model.BackupProgress
 import com.ksm.cloudpool.domain.model.BackupSummary
 import com.ksm.cloudpool.domain.model.DriveAccount
 import com.ksm.cloudpool.domain.model.DriveFile
 import com.ksm.cloudpool.domain.model.PoolSummary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -61,18 +68,30 @@ fun HomeScreen(
     accounts: List<DriveAccount>,
     backupSummary: BackupSummary,
     backupProgress: BackupProgress,
+    backupPreferences: BackupPreferences = BackupPreferences(),
     activeTransferCount: Int,
     recentFiles: List<DriveFile>,
     isSyncing: Boolean,
     onSyncAll: () -> Unit,
     onOpenDrives: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenFreeUpSpace: () -> Unit = {},
+    onOpenCleaner: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenGallery: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenTransfers: () -> Unit,
     onFileClick: (DriveFile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dateFmt = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+    val lastAutoText = if (backupPreferences.lastAutoBackupAt > 0L) {
+        "Last auto: ${dateFmt.format(Date(backupPreferences.lastAutoBackupAt))}"
+    } else if (backupPreferences.autoBackupSchedule != AutoBackupSchedule.OFF) {
+        "Auto: ${backupPreferences.autoBackupSchedule.label} (pending)"
+    } else {
+        "Auto-backup: Off"
+    }
     val breakdown = if (accounts.size > 1 && accounts.all { it.totalBytes > 0L }) {
         accounts.joinToString(" + ") { ByteFormat.format(it.totalBytes) } +
             " = ${ByteFormat.format(summary.totalBytes)}"
@@ -187,6 +206,13 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        Text(
+                            text = lastAutoText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (backupProgress.isRunning) {
                             Spacer(modifier = Modifier.height(6.dp))
                             LinearProgressIndicator(
@@ -261,6 +287,15 @@ fun HomeScreen(
                 }
                 item {
                     QuickShortcutChip("Backup", Icons.Rounded.Backup, onOpenBackup)
+                }
+                item {
+                    QuickShortcutChip("Free Space", Icons.Rounded.CleaningServices, onOpenFreeUpSpace)
+                }
+                item {
+                    QuickShortcutChip("Cleaner", Icons.Rounded.CleaningServices, onOpenCleaner)
+                }
+                item {
+                    QuickShortcutChip("Vault", Icons.Rounded.EnhancedEncryption, onOpenVault)
                 }
             }
         }

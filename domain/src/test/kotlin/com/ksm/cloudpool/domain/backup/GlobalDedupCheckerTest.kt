@@ -1,5 +1,7 @@
 package com.ksm.cloudpool.domain.backup
 
+import com.ksm.cloudpool.domain.model.AutoBackupSchedule
+import com.ksm.cloudpool.domain.model.BackupFolderRule
 import com.ksm.cloudpool.domain.model.BackupPreferences
 import com.ksm.cloudpool.domain.model.BackupReceipt
 import com.ksm.cloudpool.domain.model.BackupSummary
@@ -17,18 +19,33 @@ class GlobalDedupCheckerTest {
 
     private class FakeBackupRepository : BackupRepository {
         private val receipts = LinkedHashMap<Pair<String, Long>, BackupReceipt>()
+        private val rules = LinkedHashMap<String, BackupFolderRule>()
         private val prefs = MutableStateFlow(BackupPreferences())
 
         override fun observeReceipts(limit: Int): Flow<List<BackupReceipt>> = flowOf(receipts.values.toList())
         override fun observeSummary(): Flow<BackupSummary> = flowOf(BackupSummary())
         override fun observePreferences(): Flow<BackupPreferences> = prefs
-        override suspend fun setWifiOnly(enabled: Boolean) { prefs.value = BackupPreferences(enabled) }
+        override fun observeFolderRules(): Flow<List<BackupFolderRule>> = flowOf(rules.values.toList())
+        override suspend fun getFolderRules(): List<BackupFolderRule> = rules.values.toList()
+        override suspend fun upsertFolderRule(rule: BackupFolderRule) { rules[rule.folderKey] = rule }
+        override suspend fun deleteFolderRule(folderKey: String) { rules.remove(folderKey) }
+        override suspend fun setWifiOnly(enabled: Boolean) { prefs.value = prefs.value.copy(wifiOnly = enabled) }
+        override suspend fun setRequireCharging(enabled: Boolean) { prefs.value = prefs.value.copy(requireCharging = enabled) }
+        override suspend fun setAutoBackupSchedule(schedule: AutoBackupSchedule) {
+            prefs.value = prefs.value.copy(autoBackupSchedule = schedule)
+        }
+        override suspend fun recordAutoBackupRun(completedAt: Long, nextScheduledAt: Long) {
+            prefs.value = prefs.value.copy(lastAutoBackupAt = completedAt, nextAutoBackupAt = nextScheduledAt)
+        }
 
         override suspend fun findReceipt(md5Hash: String, sizeBytes: Long): BackupReceipt? =
             receipts[md5Hash to sizeBytes]
 
         override suspend fun findReceiptByDriveFile(accountEmail: String, driveFileId: String): BackupReceipt? =
             receipts.values.firstOrNull { it.driveAccountEmail == accountEmail && it.driveFileId == driveFileId }
+
+        override suspend fun getAllVerifiedReceipts(): List<BackupReceipt> =
+            receipts.values.filter { it.verifiedOnDrive }
 
         override suspend fun saveReceipt(receipt: BackupReceipt) {
             receipts[receipt.md5Hash to receipt.sizeBytes] = receipt

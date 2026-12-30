@@ -73,6 +73,7 @@ fun DrivesScreen(
     onSyncAccount: (DriveAccount) -> Unit,
     onSyncAll: () -> Unit,
     onDisconnectAccount: (DriveAccount) -> Unit,
+    lowQuotaThresholdBytes: Long = 1024L * 1024L * 1024L,
     modifier: Modifier = Modifier,
 ) {
     var pendingDisconnect by remember { mutableStateOf<DriveAccount?>(null) }
@@ -241,6 +242,7 @@ fun DrivesScreen(
                     onReauthorize = { onReauthorizeAccount(account) },
                     onSync = { onSyncAccount(account) },
                     onDisconnect = { pendingDisconnect = account },
+                    isLowQuota = account.totalBytes > 0L && account.freeBytes < lowQuotaThresholdBytes,
                 )
             }
         }
@@ -286,6 +288,7 @@ private fun DriveAccountCard(
     onReauthorize: () -> Unit,
     onSync: () -> Unit,
     onDisconnect: () -> Unit,
+    isLowQuota: Boolean = false,
 ) {
     val lastSyncedLabel = remember(account.lastSyncedAt) {
         if (account.lastSyncedAt > 0L) {
@@ -404,6 +407,33 @@ private fun DriveAccountCard(
                 }
             }
 
+            if (isLowQuota) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Low space (${ByteFormat.format(account.freeBytes)} left) — add a Drive or free up space",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+
             if (account.needsReauth) {
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
@@ -418,7 +448,7 @@ private fun DriveAccountCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Re-authorize Drive access")
+                    Text("Tap to Reconnect Drive access")
                 }
             }
         }

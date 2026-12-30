@@ -13,9 +13,11 @@ import androidx.work.workDataOf
 import com.ksm.cloudpool.core.common.AppDispatchers
 import com.ksm.cloudpool.core.common.AppResult
 import com.ksm.cloudpool.core.common.BackupClassifier
+import com.ksm.cloudpool.data.alerts.AccountHealthMonitor
 import com.ksm.cloudpool.data.auth.AccessTokenCache
 import com.ksm.cloudpool.data.auth.GoogleDriveAuthClient
 import com.ksm.cloudpool.data.backup.DeviceMediaScanner
+import com.ksm.cloudpool.data.backup.MasterIndexManager
 import com.ksm.cloudpool.data.local.CloudPoolDatabase
 import com.ksm.cloudpool.data.local.entity.BackupReceiptEntity
 import com.ksm.cloudpool.data.local.entity.DriveFileEntity
@@ -26,6 +28,7 @@ import com.ksm.cloudpool.data.local.preferences.BackupPreferencesDataStore
 import com.ksm.cloudpool.domain.backup.BackupAccountPool
 import com.ksm.cloudpool.domain.backup.GlobalDedupChecker
 import com.ksm.cloudpool.domain.model.DriveAccount
+import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.time.Instant
@@ -53,10 +56,13 @@ class PooledBackupWorker(
         val accountDao = database.driveAccountDao()
         val fileDao = database.driveFileDao()
         val receiptDao = database.backupReceiptDao()
+        val folderRuleDao = database.backupFolderRuleDao()
+        val backupPrefsStore = BackupPreferencesDataStore(applicationContext)
         val accountRepo = DriveAccountRepositoryImpl(accountDao, apiClient, tokenCache)
-        val backupRepo = BackupRepositoryImpl(receiptDao, BackupPreferencesDataStore(applicationContext))
+        val backupRepo = BackupRepositoryImpl(receiptDao, folderRuleDao, backupPrefsStore)
         val dedupChecker = GlobalDedupChecker(backupRepo)
         val scanner = DeviceMediaScanner(applicationContext)
+        val isScheduledRun = inputData.getBoolean(KEY_IS_SCHEDULED, false)
 
         ensureNotificationChannel()
 
@@ -68,8 +74,9 @@ class PooledBackupWorker(
         }
 
         val pool = BackupAccountPool(initialAccounts)
+        val folderRules = backupRepo.getFolderRules()
 
-        val candidates = scanner.scanEligibleFiles()
+        val candidates = scanner.scanEligibleFiles(folderRules = folderRules)
         val total = candidates.size
 
         setForegroundSafely(
@@ -292,11 +299,34 @@ class PooledBackupWorker(
             }
         }
 
-        // Refresh quotas for accounts that received uploads.
+        // Refresh quotas for accounts that received uploads, sync Master Index, and evaluate health alerts.
         for (account in pool.accounts) {
             authClient.getOrRefreshAccessToken(account.email)?.let { token ->
                 accountRepo.refreshAccountProfile(account.email, token)
             }
+        }
+
+        if (uploaded > 0) {
+            val activeAccount = accountDao.getActive()?.toDomain() ?: pool.accounts.firstOrNull()
+            if (activeAccount != null) {
+                authClient.getOrRefreshAccessToken(activeAccount.email)?.let { token ->
+                    MasterIndexManager(receiptDao, apiClient)
+                        .exportAndUploadIndex(activeAccount, token)
+                }
+            }
+        }
+
+        AccountHealthMonitor(applicationContext).evaluateAndNotify(
+            accountDao.getAll().map { it.toDomain() },
+        )
+
+        if (isScheduledRun) {
+            val prefs = backupPrefsStore.observe().first()
+            val now = System.currentTimeMillis()
+            val nextAt = prefs.autoBackupSchedule.intervalHours?.let { hours ->
+                now + hours * 60L * 60L * 1000L
+            } ?: 0L
+            backupPrefsStore.recordAutoBackupRun(completedAt = now, nextScheduledAt = nextAt)
         }
 
         val summaryText = "Backup complete: $uploaded uploaded, $skipped skipped duplicates, $failed failed."
@@ -455,5 +485,6 @@ class PooledBackupWorker(
         const val KEY_CURRENT_ACCOUNT = "current_account"
         const val KEY_STATUS = "status"
         const val KEY_ALL_FULL = "all_full"
+        const val KEY_IS_SCHEDULED = "is_scheduled"
     }
 }

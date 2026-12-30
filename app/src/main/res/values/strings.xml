@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CloudPool</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_drives">Drives</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common actions -->
+    <string name="action_backup_now">Backup Now</string>
+    <string name="action_sync_all">Sync all</string>
+    <string name="action_free_up_space">Free Space</string>
+    <string name="action_cleaner">Cleaner</string>
+    <string name="action_vault">Vault</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Shows combined Google Drive pool usage and quick Backup Now trigger.</string>
+    <string name="widget_title">CloudPool Storage</string>
+    <string name="widget_no_accounts">Connect a Google Drive account</string>
+    <string name="widget_backup_queued">Backup queued…</string>
+    <string name="widget_accounts_count">%1$d Drive(s)</string>
+    <string name="widget_last_backup">Last: %1$s</string>
+    <string name="widget_never">Never</string>
+    <string name="widget_usage_format">%1$s / %2$s used</string>
+
+    <!-- Language names -->
+    <string name="language_section_title">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_english">English</string>
+    <string name="language_punjabi">ਪੰਜਾਬੀ (Punjabi)</string>
+    <string name="language_hindi">हिन्दी (Hindi)</string>
+
+    <!-- GitHub Releases Updater -->
+    <string name="github_owner" translatable="false">karansauna21</string>
+    <string name="github_repo" translatable="false">CloudPool</string>
+    <string name="updates_section_title">Updates</string>
+    <string name="updates_auto_check">Check for updates daily</string>
+    <string name="updates_manual_check">Check for Updates</string>
+    <string name="updates_available_title">Update available</string>
+    <string name="updates_download_apk">Download APK</string>
+    <string name="updates_open_github">Open GitHub</string>
+    <string name="updates_later">Later</string>
 </resources>

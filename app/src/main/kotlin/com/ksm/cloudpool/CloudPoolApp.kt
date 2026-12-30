@@ -37,7 +37,13 @@ class CloudPoolApp :
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        val owner = BuildConfig.GITHUB_OWNER.ifBlank { getString(R.string.github_owner) }
+        val repo = BuildConfig.GITHUB_REPO.ifBlank { getString(R.string.github_repo) }
+        container = AppContainer(
+            context = this,
+            githubOwner = owner,
+            githubRepo = repo,
+        )
         DriveSyncScheduler.schedulePeriodicSync(this)
     }
 

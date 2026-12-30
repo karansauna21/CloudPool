@@ -36,6 +36,9 @@ interface BackupReceiptDao {
     )
     fun observeFolderCounts(): Flow<List<FolderBackupAggregation>>
 
+    @Query("SELECT * FROM backup_receipts WHERE verifiedOnDrive = 1 ORDER BY backedUpAt DESC")
+    suspend fun getAllVerified(): List<BackupReceiptEntity>
+
     @Query("SELECT * FROM backup_receipts WHERE md5Hash = :md5Hash AND sizeBytes = :sizeBytes LIMIT 1")
     suspend fun findGlobal(md5Hash: String, sizeBytes: Long): BackupReceiptEntity?
 

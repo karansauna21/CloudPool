@@ -7,16 +7,35 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +44,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
+import androidx.fragment.app.FragmentActivity
+import com.ksm.cloudpool.R
+import com.ksm.cloudpool.widget.CloudPoolWidgetUpdater
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -39,9 +64,17 @@ import com.ksm.cloudpool.core.common.MimeTypes
 import com.ksm.cloudpool.data.auth.GoogleAuthOutcome
 import com.ksm.cloudpool.data.auth.GoogleDriveAuthClient
 import com.ksm.cloudpool.di.AppContainer
+import com.ksm.cloudpool.domain.model.CleanerMediaItem
 import com.ksm.cloudpool.domain.model.DriveFile
+import com.ksm.cloudpool.domain.model.FreeUpCandidate
+import com.ksm.cloudpool.domain.model.LockScope
 import com.ksm.cloudpool.domain.model.TransferStatus
+import com.ksm.cloudpool.feature.backup.BackupFoldersScreen
 import com.ksm.cloudpool.feature.backup.BackupScreen
+import com.ksm.cloudpool.feature.backup.CleanerScreen
+import com.ksm.cloudpool.feature.backup.CleanerTab
+import com.ksm.cloudpool.feature.backup.FreeUpSpaceScreen
+import com.ksm.cloudpool.feature.backup.VaultScreen
 import com.ksm.cloudpool.feature.drives.DrivesScreen
 import com.ksm.cloudpool.feature.files.FilesScreen
 import com.ksm.cloudpool.feature.gallery.GalleryMediaItem
@@ -51,6 +84,7 @@ import com.ksm.cloudpool.feature.home.HomeScreen
 import com.ksm.cloudpool.feature.login.LoginScreen
 import com.ksm.cloudpool.feature.login.LoginUiState
 import com.ksm.cloudpool.feature.player.MediaPlayerScreen
+import com.ksm.cloudpool.feature.settings.AppLockScreen
 import com.ksm.cloudpool.feature.settings.SettingsScreen
 import com.ksm.cloudpool.feature.transfers.TransfersScreen
 import com.ksm.cloudpool.ui.MainViewModel
@@ -58,7 +92,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun CloudPoolNavHost(
-    activity: Activity,
+    activity: FragmentActivity,
     container: AppContainer,
     viewModel: MainViewModel,
     startOnHome: Boolean,
@@ -74,6 +108,26 @@ fun CloudPoolNavHost(
     val backupPreferences by viewModel.backupPreferences.collectAsStateWithLifecycle()
     val backupReceipts by viewModel.backupReceipts.collectAsStateWithLifecycle()
     val backupProgress by viewModel.backupProgress.collectAsStateWithLifecycle()
+    val detectedFolders by viewModel.detectedFolders.collectAsStateWithLifecycle()
+    val freeUpCandidates by viewModel.freeUpCandidates.collectAsStateWithLifecycle()
+    val freeUpStatusMessage by viewModel.freeUpStatusMessage.collectAsStateWithLifecycle()
+    val alertPreferences by viewModel.alertPreferences.collectAsStateWithLifecycle()
+    val accountAlertCount by viewModel.accountAlertCount.collectAsStateWithLifecycle()
+    val indexStatusMessage by viewModel.indexStatusMessage.collectAsStateWithLifecycle()
+    val exactDuplicateGroups by viewModel.exactDuplicateGroups.collectAsStateWithLifecycle()
+    val similarDuplicateGroups by viewModel.similarDuplicateGroups.collectAsStateWithLifecycle()
+    val isScanningDuplicates by viewModel.isScanningDuplicates.collectAsStateWithLifecycle()
+    val cleanerStatusMessage by viewModel.cleanerStatusMessage.collectAsStateWithLifecycle()
+    val appLockPreferences by viewModel.appLockPreferences.collectAsStateWithLifecycle()
+    val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    val vaultItems by viewModel.vaultItems.collectAsStateWithLifecycle()
+    val isVaultUnlocked by viewModel.isVaultUnlocked.collectAsStateWithLifecycle()
+    val isVaultBusy by viewModel.isVaultBusy.collectAsStateWithLifecycle()
+    val vaultStatusMessage by viewModel.vaultStatusMessage.collectAsStateWithLifecycle()
+    val updatePreferences by viewModel.updatePreferences.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsStateWithLifecycle()
+    val updateStatusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
     val galleryItems by viewModel.galleryItems.collectAsStateWithLifecycle()
     val safTreeUri by viewModel.safTreeUri.collectAsStateWithLifecycle()
@@ -93,9 +147,16 @@ fun CloudPoolNavHost(
     val driveStatusMessage by viewModel.driveStatusMessage.collectAsStateWithLifecycle()
 
     var galleryTab by remember { mutableStateOf(GalleryTab.ALL) }
+    var galleryAccountFilter by remember { mutableStateOf<String?>(null) }
+    val currentLanguageTag = remember {
+        AppCompatDelegate.getApplicationLocales().toLanguageTags()
+    }
     var pendingAccount by remember { mutableStateOf<Account?>(null) }
     var navigateHomeAfterAuth by remember { mutableStateOf(false) }
     var pendingDownloadFile by remember { mutableStateOf<DriveFile?>(null) }
+    var pendingFreeUpItems by remember { mutableStateOf<List<FreeUpCandidate>>(emptyList()) }
+    var pendingCleanerItems by remember { mutableStateOf<List<CleanerMediaItem>>(emptyList()) }
+    var activeCleanerTab by remember { mutableStateOf(CleanerTab.EXACT) }
 
     val navigateToHome: () -> Unit = {
         navController.navigate(HomeRoute) {
@@ -187,6 +248,14 @@ fun CloudPoolNavHost(
         }
     }
 
+    val vaultUploadLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.encryptAndUploadVaultFile(context, uri)
+        }
+    }
+
     val downloadLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*"),
     ) { destinationUri ->
@@ -202,6 +271,94 @@ fun CloudPoolNavHost(
     ) { treeUri ->
         if (treeUri != null) {
             viewModel.setSafTreeUri(context, treeUri)
+        }
+    }
+
+    val backupSafFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.addCustomBackupSafFolder(context, treeUri)
+        }
+    }
+
+    val freeUpDeleteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val items = pendingFreeUpItems
+        pendingFreeUpItems = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            val bytesFreed = items.sumOf { it.sizeBytes }
+            viewModel.setFreeUpStatus(
+                "Freed ${com.ksm.cloudpool.core.common.ByteFormat.format(bytesFreed)} (${items.size} local copies removed; Drive untouched).",
+            )
+            viewModel.refreshFreeUpCandidates(context)
+            viewModel.refreshGallery(context)
+        } else {
+            viewModel.setFreeUpStatus("Local removal cancelled.")
+        }
+    }
+
+    val executeFreeUpSpace: (List<FreeUpCandidate>) -> Unit = { items ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mediaUris = items.mapNotNull { item ->
+                val uri = Uri.parse(item.localUri)
+                if (uri.authority == MediaStore.AUTHORITY) uri else null
+            }
+            if (mediaUris.isNotEmpty()) {
+                pendingFreeUpItems = items
+                runCatching {
+                    val pi = MediaStore.createDeleteRequest(context.contentResolver, mediaUris)
+                    freeUpDeleteRequestLauncher.launch(IntentSenderRequest.Builder(pi).build())
+                }.onFailure {
+                    pendingFreeUpItems = emptyList()
+                    viewModel.deleteLegacyLocalCopies(context, items)
+                }
+            } else {
+                viewModel.deleteLegacyLocalCopies(context, items)
+            }
+        } else {
+            viewModel.deleteLegacyLocalCopies(context, items)
+        }
+    }
+
+    val cleanerDeleteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val items = pendingCleanerItems
+        pendingCleanerItems = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            val saved = items.sumOf { it.sizeBytes }
+            viewModel.setCleanerStatus(
+                "Moved ${items.size} duplicate(s) to Trash (${com.ksm.cloudpool.core.common.ByteFormat.format(saved)} saved).",
+            )
+            viewModel.scanDuplicates(context, activeCleanerTab)
+            viewModel.refreshGallery(context)
+        } else {
+            viewModel.setCleanerStatus("Duplicate cleanup cancelled.")
+        }
+    }
+
+    val executeCleanerDelete: (List<CleanerMediaItem>) -> Unit = { items ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mediaUris = items.mapNotNull { item ->
+                val uri = Uri.parse(item.uri)
+                if (uri.authority == MediaStore.AUTHORITY) uri else null
+            }
+            if (mediaUris.isNotEmpty()) {
+                pendingCleanerItems = items
+                runCatching {
+                    val pi = MediaStore.createTrashRequest(context.contentResolver, mediaUris, true)
+                    cleanerDeleteRequestLauncher.launch(IntentSenderRequest.Builder(pi).build())
+                }.onFailure {
+                    pendingCleanerItems = emptyList()
+                    viewModel.deleteCleanerItemsLegacy(context, items, activeCleanerTab)
+                }
+            } else {
+                viewModel.deleteCleanerItemsLegacy(context, items, activeCleanerTab)
+            }
+        } else {
+            viewModel.deleteCleanerItemsLegacy(context, items, activeCleanerTab)
         }
     }
 
@@ -252,6 +409,8 @@ fun CloudPoolNavHost(
         viewModel.observeBackupWorker(context)
         viewModel.refreshGallery(context)
         viewModel.refreshCacheSize(context)
+        CloudPoolWidgetUpdater.refresh(context)
+        viewModel.checkForUpdates(manual = false)
     }
 
     val mediaPermissions = remember {
@@ -304,6 +463,26 @@ fun CloudPoolNavHost(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val onSensitiveDestination =
+        currentDestination?.hasRoute(DrivesRoute::class) == true ||
+            currentDestination?.hasRoute(VaultRoute::class) == true
+    val shouldShowLockOverlay = appLockPreferences.isEnabled && isAppLocked &&
+        (appLockPreferences.scope == LockScope.WHOLE_APP || onSensitiveDestination)
+
+    if (shouldShowLockOverlay) {
+        AppLockScreen(
+            activity = activity,
+            pinHash = appLockPreferences.pinHash,
+            subtitle = if (appLockPreferences.scope == LockScope.WHOLE_APP) {
+                "Unlock CloudPool to continue"
+            } else {
+                "Unlock to access Drives & Vault"
+            },
+            onUnlocked = viewModel::unlockApp,
+        )
+        return
+    }
+
     val showBottomBar = TopLevelDestination.entries.any { dest ->
         currentDestination?.hasRoute(dest.route::class) == true
     }
@@ -394,6 +573,13 @@ fun CloudPoolNavHost(
                 NavigationBar {
                     TopLevelDestination.entries.forEach { destination ->
                         val selected = currentDestination?.hasRoute(destination.route::class) == true
+                        val navLabel = when (destination) {
+                            TopLevelDestination.HOME -> stringResource(R.string.nav_home)
+                            TopLevelDestination.GALLERY -> stringResource(R.string.nav_gallery)
+                            TopLevelDestination.FILES -> stringResource(R.string.nav_files)
+                            TopLevelDestination.DRIVES -> stringResource(R.string.nav_drives)
+                            TopLevelDestination.SETTINGS -> stringResource(R.string.nav_settings)
+                        }
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
@@ -406,12 +592,37 @@ fun CloudPoolNavHost(
                                 }
                             },
                             icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = destination.label,
+                                if (destination == TopLevelDestination.DRIVES && accountAlertCount > 0) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.error,
+                                                contentColor = MaterialTheme.colorScheme.onError,
+                                            ) {
+                                                Text("$accountAlertCount")
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = destination.icon,
+                                            contentDescription = navLabel,
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = navLabel,
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = navLabel,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            label = { Text(destination.label) },
                         )
                     }
                 }
@@ -445,12 +656,16 @@ fun CloudPoolNavHost(
                     accounts = accounts,
                     backupSummary = backupSummary,
                     backupProgress = backupProgress,
+                    backupPreferences = backupPreferences,
                     activeTransferCount = activeTransfers,
                     recentFiles = recentFiles,
                     isSyncing = isSyncing,
                     onSyncAll = { viewModel.syncAllAccounts(context) },
                     onOpenDrives = { navController.navigate(DrivesRoute) { launchSingleTop = true } },
                     onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
+                    onOpenFreeUpSpace = { navController.navigate(FreeUpSpaceRoute) { launchSingleTop = true } },
+                    onOpenCleaner = { navController.navigate(CleanerRoute) { launchSingleTop = true } },
+                    onOpenVault = { navController.navigate(VaultRoute) { launchSingleTop = true } },
                     onOpenGallery = { navController.navigate(GalleryRoute) { launchSingleTop = true } },
                     onOpenFiles = { navController.navigate(FilesRoute) { launchSingleTop = true } },
                     onOpenTransfers = { navController.navigate(TransfersRoute) { launchSingleTop = true } },
@@ -462,11 +677,15 @@ fun CloudPoolNavHost(
                 GalleryScreen(
                     items = galleryItems,
                     selectedTab = galleryTab,
+                    accounts = accounts,
+                    selectedAccountEmail = galleryAccountFilter,
+                    onSelectAccountFilter = { galleryAccountFilter = it },
                     onSelectTab = { galleryTab = it },
                     onRefresh = refreshGalleryWithPermission,
                     onItemClick = openGalleryItem,
                     onShareItems = shareGalleryItems,
                     onDeleteItems = { viewModel.deleteGalleryItems(context, it) },
+                    onOpenFreeUpSpace = { navController.navigate(FreeUpSpaceRoute) { launchSingleTop = true } },
                 )
             }
 
@@ -508,6 +727,7 @@ fun CloudPoolNavHost(
                     onFileClick = openDriveFile,
                     safTreeUri = safTreeUri,
                     onPickSafFolder = { safTreeLauncher.launch(null) },
+                    onOpenCleaner = { navController.navigate(CleanerRoute) { launchSingleTop = true } },
                     onOpenLocalFile = { local ->
                         if (MimeTypes.isImage(local.mimeType) ||
                             MimeTypes.isPlayableMedia(local.mimeType) ||
@@ -533,9 +753,98 @@ fun CloudPoolNavHost(
                     preferences = backupPreferences,
                     recentReceipts = backupReceipts,
                     hasConnectedAccounts = accounts.isNotEmpty(),
-                    onToggleWifiOnly = viewModel::setWifiOnly,
+                    onToggleWifiOnly = { viewModel.setWifiOnly(context, it) },
                     onStartBackup = requestBackupAndStart,
                     onStopBackup = { viewModel.stopPooledBackup(context) },
+                    onOpenBackupFolders = { navController.navigate(BackupFoldersRoute) { launchSingleTop = true } },
+                    onOpenFreeUpSpace = { navController.navigate(FreeUpSpaceRoute) { launchSingleTop = true } },
+                    onSyncMasterIndex = { pass -> viewModel.syncMasterIndex(pass) },
+                    onRestoreMasterIndex = { pass -> viewModel.restoreMasterIndex(pass) },
+                    indexStatusMessage = indexStatusMessage,
+                )
+            }
+
+            composable<CleanerRoute> {
+                CleanerScreen(
+                    exactGroups = exactDuplicateGroups,
+                    similarGroups = similarDuplicateGroups,
+                    isScanning = isScanningDuplicates,
+                    statusMessage = cleanerStatusMessage,
+                    onBack = { navController.popBackStack() },
+                    onRescan = { tab ->
+                        activeCleanerTab = tab
+                        viewModel.scanDuplicates(context, tab)
+                    },
+                    onDeleteSelected = executeCleanerDelete,
+                )
+            }
+
+            composable<VaultRoute> {
+                DisposableEffect(Unit) {
+                    viewModel.setVaultScreenVisible(true)
+                    onDispose {
+                        viewModel.setVaultScreenVisible(false)
+                    }
+                }
+                VaultScreen(
+                    items = vaultItems,
+                    isUnlocked = isVaultUnlocked,
+                    isVaultConfigured = appLockPreferences.hasVaultConfigured,
+                    warningAccepted = appLockPreferences.vaultWarningAccepted,
+                    isBusy = isVaultBusy,
+                    statusMessage = vaultStatusMessage,
+                    hasConnectedAccounts = accounts.isNotEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onAcceptWarning = viewModel::acceptVaultWarning,
+                    onCreatePassphrase = viewModel::createVaultPassphrase,
+                    onUnlockPassphrase = viewModel::unlockVaultPassphrase,
+                    onLockVault = viewModel::lockVault,
+                    onUploadEncryptedFile = { vaultUploadLauncher.launch(arrayOf("*/*")) },
+                    onViewItem = { item ->
+                        viewModel.decryptVaultItemForViewing(item) { tempUri ->
+                            navController.navigate(
+                                PlayerRoute(
+                                    title = item.displayName,
+                                    mimeType = item.mimeType,
+                                    isLocal = true,
+                                    localUri = tempUri.toString(),
+                                    accountLabelOverride = "Vault (decrypted in temp cache)",
+                                ),
+                            )
+                        }
+                    },
+                    onDeleteItem = viewModel::deleteVaultItem,
+                )
+            }
+
+            composable<BackupFoldersRoute> {
+                LaunchedEffect(Unit) {
+                    viewModel.refreshBackupFolders(context)
+                }
+                BackupFoldersScreen(
+                    folders = detectedFolders,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = { viewModel.refreshBackupFolders(context) },
+                    onToggleFolder = { folder, included ->
+                        viewModel.toggleBackupFolderRule(context, folder, included)
+                    },
+                    onAddCustomSafFolder = { backupSafFolderLauncher.launch(null) },
+                    onRemoveCustomSafFolder = { folder ->
+                        viewModel.removeCustomBackupSafFolder(context, folder)
+                    },
+                )
+            }
+
+            composable<FreeUpSpaceRoute> {
+                LaunchedEffect(Unit) {
+                    viewModel.refreshFreeUpCandidates(context)
+                }
+                FreeUpSpaceScreen(
+                    candidates = freeUpCandidates,
+                    statusMessage = freeUpStatusMessage,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = { viewModel.refreshFreeUpCandidates(context) },
+                    onConfirmFreeUp = executeFreeUpSpace,
                 )
             }
 
@@ -567,6 +876,7 @@ fun CloudPoolNavHost(
                     onSyncAccount = viewModel::syncAccount,
                     onSyncAll = { viewModel.syncAllAccounts(context) },
                     onDisconnectAccount = viewModel::disconnectAccount,
+                    lowQuotaThresholdBytes = alertPreferences.lowQuotaThresholdBytes,
                 )
             }
 
@@ -580,7 +890,32 @@ fun CloudPoolNavHost(
                     appVersionName = BuildConfig.VERSION_NAME,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleDynamicColor = viewModel::setDynamicColor,
-                    onToggleWifiOnlyBackup = viewModel::setWifiOnly,
+                    onToggleWifiOnlyBackup = { viewModel.setWifiOnly(context, it) },
+                    onToggleRequireCharging = { viewModel.setRequireCharging(context, it) },
+                    onSelectAutoBackupSchedule = { viewModel.setAutoBackupSchedule(context, it) },
+                    onOpenBackupFolders = { navController.navigate(BackupFoldersRoute) { launchSingleTop = true } },
+                    alertPreferences = alertPreferences,
+                    onSelectLowQuotaThreshold = { viewModel.setLowQuotaThresholdBytes(it) },
+                    appLockPreferences = appLockPreferences,
+                    currentLanguageTag = currentLanguageTag,
+                    onSelectLanguage = { tag ->
+                        val locales = if (tag.isBlank()) {
+                            LocaleListCompat.getEmptyLocaleList()
+                        } else {
+                            LocaleListCompat.forLanguageTags(tag)
+                        }
+                        AppCompatDelegate.setApplicationLocales(locales)
+                    },
+                    onToggleAppLock = viewModel::setAppLockEnabled,
+                    onSetPin = viewModel::setAppLockPin,
+                    onSelectLockTimeout = viewModel::setLockTimeout,
+                    onSelectLockScope = viewModel::setLockScope,
+                    onOpenVault = { navController.navigate(VaultRoute) { launchSingleTop = true } },
+                    updatePreferences = updatePreferences,
+                    isCheckingUpdates = isCheckingUpdates,
+                    updateStatusMessage = updateStatusMessage,
+                    onToggleAutoUpdateCheck = viewModel::setAutoUpdateCheckEnabled,
+                    onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                     onOpenAccounts = { navController.navigate(DrivesRoute) { launchSingleTop = true } },
                     onClearCache = { viewModel.clearAppCache(context) },
                     onTriggerSync = { viewModel.enqueueBackgroundSync(context) },
@@ -606,7 +941,19 @@ fun CloudPoolNavHost(
                     }
                 }
 
+                val isVaultTempView = route.localUri?.contains("vault_decrypted_temp") == true
+                if (isVaultTempView) {
+                    DisposableEffect(route.localUri) {
+                        viewModel.setVaultScreenVisible(true)
+                        onDispose {
+                            viewModel.setVaultScreenVisible(false)
+                            viewModel.wipeDecryptedVaultTemp()
+                        }
+                    }
+                }
+
                 val accountLabel = when {
+                    !route.accountLabelOverride.isNullOrBlank() -> route.accountLabelOverride
                     route.isLocal && !route.accountEmail.isNullOrBlank() ->
                         "Local · Backed up on ${route.accountEmail}"
                     route.isLocal -> "Local device"
@@ -627,5 +974,83 @@ fun CloudPoolNavHost(
                 )
             }
         }
+    }
+
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdateDialog(rememberDismissal = false) },
+            title = { Text("${stringResource(R.string.updates_available_title)}: ${update.tagName}") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Current: v${BuildConfig.VERSION_NAME} → Latest: ${update.tagName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!update.apkName.isNullOrBlank()) {
+                        val sizeText = if (update.apkSizeBytes > 0L) {
+                            " (${com.ksm.cloudpool.core.common.ByteFormat.format(update.apkSizeBytes)})"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = "APK: ${update.apkName}$sizeText",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!update.sha256Checksum.isNullOrBlank()) {
+                        Text(
+                            text = "SHA-256: ${update.sha256Checksum}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = update.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                if (!update.apkDownloadUrl.isNullOrBlank()) {
+                    Button(onClick = { viewModel.downloadUpdateApk(context, update) }) {
+                        Text(stringResource(R.string.updates_download_apk))
+                    }
+                } else {
+                    Button(onClick = {
+                        viewModel.dismissUpdateDialog(rememberDismissal = false)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
+                        }
+                    }) {
+                        Text(stringResource(R.string.updates_open_github))
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (!update.apkDownloadUrl.isNullOrBlank()) {
+                        TextButton(onClick = {
+                            viewModel.dismissUpdateDialog(rememberDismissal = false)
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.htmlUrl)))
+                            }
+                        }) {
+                            Text(stringResource(R.string.updates_open_github))
+                        }
+                    }
+                    TextButton(onClick = { viewModel.dismissUpdateDialog(rememberDismissal = true) }) {
+                        Text(stringResource(R.string.updates_later))
+                    }
+                }
+            },
+        )
     }
 }

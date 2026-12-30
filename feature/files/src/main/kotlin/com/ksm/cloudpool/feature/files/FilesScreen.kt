@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -128,6 +129,7 @@ fun FilesScreen(
     safTreeUri: Uri? = null,
     onPickSafFolder: () -> Unit = {},
     onOpenLocalFile: (LocalBrowserItem) -> Unit = {},
+    onOpenCleaner: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var sourceTab by remember { mutableStateOf(FilesSourceTab.DRIVE) }
@@ -172,9 +174,14 @@ fun FilesScreen(
                     Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
                 },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Clear search")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                        IconButton(onClick = onOpenCleaner) {
+                            Icon(imageVector = Icons.Rounded.CleaningServices, contentDescription = "Duplicate cleaner")
                         }
                     }
                 },

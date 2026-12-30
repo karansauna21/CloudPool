@@ -2,6 +2,28 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [2.0.0] - 2026-12-31
+
+### Added
+- **GitHub In-App Update Checker:** Lightweight zero-tracking checker calling the public GitHub Releases API (`repos/<owner>/<repo>/releases/latest`, configurable via `BuildConfig` / `strings.xml`). Safe semantic version comparison, daily auto-check toggle, manual "Check for Updates" button in Settings, release notes summary, APK size, SHA-256 checksum preview, and direct APK download via Android `DownloadManager` (or open in GitHub).
+- **Scheduled Auto-Backup:** Periodic WorkManager backup (`Off` / `Daily` / `Weekly`) with Wi-Fi-only default, optional charging constraint, battery-not-low enforcement, and last/next run timestamps on Home and Settings.
+- **Selective Backup Folder Rules:** Include/exclude detected device folders (Camera, Screenshots, WhatsApp, Downloads, etc.) and custom SAF folder trees, persisted in Room (`backup_folder_rules`, DB v5).
+- **Verified "Free Up Space":** Reclaims phone storage safely by offering only local copies backed by a verified `(md5Hash, sizeBytes, driveFileId, driveAccountEmail)` receipt, using `MediaStore.createDeleteRequest` on Android 11+ while keeping Google Drive copies untouched.
+- **Master Index Sync (Reinstall Protection):** Compact JSON catalog (`MasterIndexCodec`, optionally AES-256-GCM encrypted) synced to `CloudPool Backup/.index/master_index.json` with conflict-safe merge on restore so fresh installs immediately remember files across all connected Drives.
+- **Smart Duplicate & Similar Photo Cleaner:** Background scanner grouping exact duplicates via SHA-256 (size pre-filtered) and near-duplicates via 9×8 dHash perceptual hashing. Pre-selects extra copies while keeping at least one original safe, moving duplicates to Trash via `MediaStore.createTrashRequest`.
+- **Re-Auth & Low-Quota Alerts:** Configurable low-space threshold (default 1 GB), throttled notifications, and red count badge on the Drives tab for accounts needing re-consent or running low on storage.
+- **App Lock (Biometric + PIN):** `BiometricPrompt` (Fingerprint / Face) with salted PBKDF2-hashed PIN fallback, configurable timeout and lock scope (Whole app / Drives & Vault only), and `FLAG_SECURE` Recents protection.
+- **Private Encrypted Vault (Client-Side AES-256-GCM):** Streaming 64 KB encryption/decryption (`CPV1` format) with obfuscated filenames under `CloudPool Backup/Vault/`, Room v6 metadata (`vault_items`), zero-knowledge warning, and immediate secure wipe of decrypted temp files.
+- **Photo Timeline & Smart Filters:** Month & Year grouped headers in Gallery, floating scroll date indicator pill, smart filter chips (`All`, `Photos`, `Videos`, `Camera`, `Screenshots`, `WhatsApp`, `Backed Up`, `Not Backed Up` + Drive account chips), and downsampled Coil thumbnails.
+- **Multi-Language Support (English, Punjabi, Hindi):** Externalized string resources (`values/`, `values-pa/`, `values-hi/`), `locales_config.xml`, and in-app language picker via `AppCompatDelegate.setApplicationLocales`.
+- **Home Screen Widget (Jetpack Glance):** Material 3 adaptive widget showing combined pooled storage usage, connected account count, last backup time, and a quick **Backup Now** button.
+
+### Testing
+- Added comprehensive JVM unit tests: `SemanticVersionTest`, `BackupFolderRuleFilterTest`, `FreeUpEligibilityTest`, `MasterIndexCodecTest`, expanded `DuplicateDetectorTest` (real SHA-256 grouping), and expanded `VaultCryptoTest` (corrupted header & empty passphrase rejection).
+- Room schemas exported through `v6` (`1.json`–`6.json`).
+
+---
+
 ## [1.0.0] - 2026-12-30
 
 ### Added

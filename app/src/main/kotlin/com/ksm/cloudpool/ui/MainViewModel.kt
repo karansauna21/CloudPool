@@ -9,26 +9,47 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import coil3.SingletonImageLoader
+import com.ksm.cloudpool.BuildConfig
 import com.ksm.cloudpool.core.common.AppResult
 import com.ksm.cloudpool.core.common.MimeTypes
+import com.ksm.cloudpool.core.common.PinSecurity
+import com.ksm.cloudpool.core.common.UpdateCheckThrottle
 import com.ksm.cloudpool.data.backup.DeviceMediaScanner
+import com.ksm.cloudpool.data.backup.DuplicateCleanerScanner
+import com.ksm.cloudpool.data.update.GitHubUpdateChecker
 import com.ksm.cloudpool.data.worker.BackupScheduler
 import com.ksm.cloudpool.data.worker.DriveSyncScheduler
 import com.ksm.cloudpool.data.worker.PooledBackupWorker
 import com.ksm.cloudpool.data.worker.TransferScheduler
 import com.ksm.cloudpool.di.AppContainer
+import com.ksm.cloudpool.domain.backup.FreeUpEligibility
+import com.ksm.cloudpool.domain.model.AlertPreferences
+import com.ksm.cloudpool.domain.model.AppLockPreferences
 import com.ksm.cloudpool.domain.model.AppThemeMode
+import com.ksm.cloudpool.domain.model.AppUpdateInfo
+import com.ksm.cloudpool.domain.model.AutoBackupSchedule
+import com.ksm.cloudpool.domain.model.BackupFolderRule
 import com.ksm.cloudpool.domain.model.BackupPreferences
 import com.ksm.cloudpool.domain.model.BackupProgress
 import com.ksm.cloudpool.domain.model.BackupReceipt
 import com.ksm.cloudpool.domain.model.BackupSummary
+import com.ksm.cloudpool.domain.model.CleanerMediaItem
+import com.ksm.cloudpool.domain.model.DetectedDeviceFolder
 import com.ksm.cloudpool.domain.model.DriveAccount
 import com.ksm.cloudpool.domain.model.DriveFile
+import com.ksm.cloudpool.domain.model.DuplicateGroupUi
+import com.ksm.cloudpool.domain.model.FreeUpCandidate
+import com.ksm.cloudpool.domain.model.LockScope
+import com.ksm.cloudpool.domain.model.LockTimeout
 import com.ksm.cloudpool.domain.model.PoolSummary
 import com.ksm.cloudpool.domain.model.ThemePreferences
 import com.ksm.cloudpool.domain.model.TransferDirection
 import com.ksm.cloudpool.domain.model.TransferItem
 import com.ksm.cloudpool.domain.model.TransferStatus
+import com.ksm.cloudpool.domain.model.UpdateCheckResult
+import com.ksm.cloudpool.domain.model.UpdatePreferences
+import com.ksm.cloudpool.domain.model.VaultItem
+import com.ksm.cloudpool.feature.backup.CleanerTab
 import com.ksm.cloudpool.feature.files.FilesViewMode
 import com.ksm.cloudpool.feature.files.FolderBreadcrumb
 import com.ksm.cloudpool.feature.gallery.GalleryMediaItem
@@ -119,6 +140,114 @@ class MainViewModel(
 
     private val _backupProgress = MutableStateFlow(BackupProgress())
     val backupProgress: StateFlow<BackupProgress> = _backupProgress.asStateFlow()
+
+    private val _detectedFolders = MutableStateFlow<List<DetectedDeviceFolder>>(emptyList())
+    val detectedFolders: StateFlow<List<DetectedDeviceFolder>> = _detectedFolders.asStateFlow()
+
+    private val _freeUpCandidates = MutableStateFlow<List<FreeUpCandidate>>(emptyList())
+    val freeUpCandidates: StateFlow<List<FreeUpCandidate>> = _freeUpCandidates.asStateFlow()
+
+    private val _freeUpStatusMessage = MutableStateFlow<String?>(null)
+    val freeUpStatusMessage: StateFlow<String?> = _freeUpStatusMessage.asStateFlow()
+
+    val alertPreferences: StateFlow<AlertPreferences> =
+        container.accountHealthMonitor.observePreferences()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = AlertPreferences(),
+            )
+
+    val accountAlertCount: StateFlow<Int> = combine(accounts, alertPreferences) { list, prefs ->
+        list.count { acc ->
+            acc.needsReauth || (acc.totalBytes > 0L && acc.freeBytes < prefs.lowQuotaThresholdBytes)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 0,
+    )
+
+    private val _indexStatusMessage = MutableStateFlow<String?>(null)
+    val indexStatusMessage: StateFlow<String?> = _indexStatusMessage.asStateFlow()
+
+    private val _exactDuplicateGroups = MutableStateFlow<List<DuplicateGroupUi>>(emptyList())
+    val exactDuplicateGroups: StateFlow<List<DuplicateGroupUi>> = _exactDuplicateGroups.asStateFlow()
+
+    private val _similarDuplicateGroups = MutableStateFlow<List<DuplicateGroupUi>>(emptyList())
+    val similarDuplicateGroups: StateFlow<List<DuplicateGroupUi>> = _similarDuplicateGroups.asStateFlow()
+
+    private val _isScanningDuplicates = MutableStateFlow(false)
+    val isScanningDuplicates: StateFlow<Boolean> = _isScanningDuplicates.asStateFlow()
+
+    private val _cleanerStatusMessage = MutableStateFlow<String?>(null)
+    val cleanerStatusMessage: StateFlow<String?> = _cleanerStatusMessage.asStateFlow()
+
+    // ---- App Lock & Encrypted Vault State ----
+    val appLockPreferences: StateFlow<AppLockPreferences> =
+        container.securityRepository.observePreferences()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = AppLockPreferences(),
+            )
+
+    val vaultItems: StateFlow<List<VaultItem>> =
+        container.securityRepository.observeVaultItems()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    private val _isAppLocked = MutableStateFlow(false)
+    val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+    private val _isVaultScreenVisible = MutableStateFlow(false)
+    private val _vaultPassphraseMemory = MutableStateFlow<String?>(null)
+    val isVaultUnlocked: StateFlow<Boolean> = _vaultPassphraseMemory
+        .map { !it.isNullOrBlank() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    private val _isVaultBusy = MutableStateFlow(false)
+    val isVaultBusy: StateFlow<Boolean> = _isVaultBusy.asStateFlow()
+
+    private val _vaultStatusMessage = MutableStateFlow<String?>(null)
+    val vaultStatusMessage: StateFlow<String?> = _vaultStatusMessage.asStateFlow()
+
+    // ---- GitHub In-App Update Checker State ----
+    val updatePreferences: StateFlow<UpdatePreferences> =
+        container.updatePreferencesDataStore.observe()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = UpdatePreferences(),
+            )
+
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdates = MutableStateFlow(false)
+    val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val _updateStatusMessage = MutableStateFlow<String?>(null)
+    val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
+
+    private var lastBackgroundedAtMillis: Long = 0L
+
+    val secureScreenActive: StateFlow<Boolean> = combine(
+        _isAppLocked,
+        _isVaultScreenVisible,
+    ) { locked, vaultOpen -> locked || vaultOpen }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
 
     val transfers: StateFlow<List<TransferItem>> =
         container.transferRepository.observeAll()
@@ -282,6 +411,10 @@ class MainViewModel(
         viewModelScope.launch {
             val initialAccounts = container.observeAccountsUseCase().first()
             container.preferencesRepository.observeThemePreferences().first()
+            val lockPrefs = container.securityRepository.observePreferences().first()
+            if (lockPrefs.isEnabled) {
+                _isAppLocked.value = true
+            }
             _startupState.value = StartupState(
                 isReady = true,
                 hasConnectedAccount = initialAccounts.isNotEmpty(),
@@ -443,6 +576,8 @@ class MainViewModel(
                     "Done ($modeText): $totalUpserted updated, $totalRemoved removed."
             }
             _isSyncing.value = false
+            container.accountHealthMonitor.evaluateAndNotify(container.accountRepository.getAccounts())
+            com.ksm.cloudpool.widget.CloudPoolWidgetUpdater.refresh(context)
             DriveSyncScheduler.enqueueImmediateSync(context)
         }
     }
@@ -594,6 +729,7 @@ class MainViewModel(
                             modifiedTimeMillis = c.modifiedSeconds * 1000L,
                             isVideo = c.mimeType.startsWith("video/"),
                             localUri = c.contentUri.toString(),
+                            relativePath = c.relativePath,
                         )
                     }
             }
@@ -838,9 +974,156 @@ class MainViewModel(
         }
     }
 
-    fun setWifiOnly(enabled: Boolean) {
+    fun setWifiOnly(context: Context, enabled: Boolean) {
         viewModelScope.launch {
             container.backupRepository.setWifiOnly(enabled)
+            val prefs = container.backupRepository.observePreferences().first()
+            if (prefs.autoBackupSchedule != AutoBackupSchedule.OFF) {
+                BackupScheduler.configureAutoBackup(
+                    context = context,
+                    schedule = prefs.autoBackupSchedule,
+                    wifiOnly = enabled,
+                    requireCharging = prefs.requireCharging,
+                )
+            }
+        }
+    }
+
+    fun setRequireCharging(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            container.backupRepository.setRequireCharging(enabled)
+            val prefs = container.backupRepository.observePreferences().first()
+            if (prefs.autoBackupSchedule != AutoBackupSchedule.OFF) {
+                BackupScheduler.configureAutoBackup(
+                    context = context,
+                    schedule = prefs.autoBackupSchedule,
+                    wifiOnly = prefs.wifiOnly,
+                    requireCharging = enabled,
+                )
+            }
+        }
+    }
+
+    fun setAutoBackupSchedule(context: Context, schedule: AutoBackupSchedule) {
+        viewModelScope.launch {
+            container.backupRepository.setAutoBackupSchedule(schedule)
+            val prefs = container.backupRepository.observePreferences().first()
+            BackupScheduler.configureAutoBackup(
+                context = context,
+                schedule = schedule,
+                wifiOnly = prefs.wifiOnly,
+                requireCharging = prefs.requireCharging,
+            )
+            _settingsStatusMessage.value = if (schedule == AutoBackupSchedule.OFF) {
+                "Scheduled auto-backup turned off."
+            } else {
+                "Scheduled auto-backup set to ${schedule.label}."
+            }
+        }
+    }
+
+    fun refreshBackupFolders(context: Context) {
+        viewModelScope.launch {
+            val rules = container.backupRepository.getFolderRules()
+            val detected = withContext(Dispatchers.IO) {
+                DeviceMediaScanner(context).detectDeviceFolders(rules)
+            }
+            _detectedFolders.value = detected
+        }
+    }
+
+    fun toggleBackupFolderRule(context: Context, folder: DetectedDeviceFolder, included: Boolean) {
+        viewModelScope.launch {
+            container.backupRepository.upsertFolderRule(
+                BackupFolderRule(
+                    folderKey = folder.folderKey,
+                    displayName = folder.displayName,
+                    isIncluded = included,
+                    isCustomSaf = folder.isCustomSaf,
+                    safTreeUri = folder.safTreeUri,
+                ),
+            )
+            refreshBackupFolders(context)
+        }
+    }
+
+    fun addCustomBackupSafFolder(context: Context, treeUri: Uri) {
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+        }
+        val key = "saf:$treeUri"
+        val display = treeUri.lastPathSegment?.substringAfterLast(':', "Custom folder") ?: "Custom folder"
+        viewModelScope.launch {
+            container.backupRepository.upsertFolderRule(
+                BackupFolderRule(
+                    folderKey = key,
+                    displayName = display,
+                    isIncluded = true,
+                    isCustomSaf = true,
+                    safTreeUri = treeUri.toString(),
+                ),
+            )
+            refreshBackupFolders(context)
+        }
+    }
+
+    fun removeCustomBackupSafFolder(context: Context, folder: DetectedDeviceFolder) {
+        viewModelScope.launch {
+            container.backupRepository.deleteFolderRule(folder.folderKey)
+            refreshBackupFolders(context)
+        }
+    }
+
+    fun refreshFreeUpCandidates(context: Context) {
+        viewModelScope.launch {
+            val verifiedReceipts = container.backupRepository.getAllVerifiedReceipts()
+            val scanner = DeviceMediaScanner(context)
+            val safeList = withContext(Dispatchers.IO) {
+                FreeUpEligibility.filterEligible(
+                    receipts = verifiedReceipts,
+                    localFileExists = { uri -> scanner.localUriExists(uri) },
+                ).map { receipt ->
+                        FreeUpCandidate(
+                            md5Hash = receipt.md5Hash,
+                            sizeBytes = receipt.sizeBytes,
+                            localUri = receipt.localUri,
+                            displayName = receipt.displayName,
+                            mimeType = receipt.mimeType,
+                            isVideo = receipt.mimeType.startsWith("video/"),
+                            driveAccountEmail = receipt.driveAccountEmail,
+                            driveFileId = receipt.driveFileId,
+                            folderName = receipt.folderName,
+                        )
+                    }
+            }
+            _freeUpCandidates.value = safeList
+            _freeUpStatusMessage.value = null
+        }
+    }
+
+    fun setFreeUpStatus(message: String?) {
+        _freeUpStatusMessage.value = message
+    }
+
+    fun deleteLegacyLocalCopies(context: Context, candidates: List<FreeUpCandidate>) {
+        viewModelScope.launch {
+            var freedBytes = 0L
+            var removedCount = 0
+            withContext(Dispatchers.IO) {
+                for (item in candidates) {
+                    val ok = runCatching {
+                        context.contentResolver.delete(Uri.parse(item.localUri), null, null) > 0
+                    }.getOrDefault(false)
+                    if (ok) {
+                        removedCount++
+                        freedBytes += item.sizeBytes
+                    }
+                }
+            }
+            _freeUpStatusMessage.value = "Freed ${com.ksm.cloudpool.core.common.ByteFormat.format(freedBytes)} ($removedCount local copies removed; Drive untouched)."
+            refreshFreeUpCandidates(context)
+            refreshGallery(context)
         }
     }
 
@@ -850,6 +1133,326 @@ class MainViewModel(
 
     fun stopPooledBackup(context: Context) {
         BackupScheduler.stopBackup(context)
+    }
+
+    fun setLowQuotaThresholdBytes(bytes: Long) {
+        viewModelScope.launch {
+            container.accountHealthMonitor.setLowQuotaThresholdBytes(bytes)
+        }
+    }
+
+    fun syncMasterIndex(passphrase: String?) {
+        val active = activeAccount.value ?: return
+        viewModelScope.launch {
+            _indexStatusMessage.value = "Uploading Master Index…"
+            val token = requireToken(active.email) ?: run {
+                _indexStatusMessage.value = "Re-authorize ${active.email} to sync index."
+                return@launch
+            }
+            when (val res = container.masterIndexManager.exportAndUploadIndex(active, token, passphrase)) {
+                is AppResult.Success -> _indexStatusMessage.value =
+                    "Master Index saved (${res.data} receipts) on ${active.email}."
+                is AppResult.Error -> _indexStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun restoreMasterIndex(passphrase: String?) {
+        viewModelScope.launch {
+            _indexStatusMessage.value = "Searching connected Drives for Master Index…"
+            val list = container.accountRepository.getAccounts()
+            when (
+                val res = container.masterIndexManager.findAndRestoreIndex(
+                    accounts = list,
+                    getAccessToken = { email -> container.authClient.getOrRefreshAccessToken(email) },
+                    passphrase = passphrase,
+                )
+            ) {
+                is AppResult.Success -> _indexStatusMessage.value =
+                    "Restored ${res.data} backup receipt(s) into local dedup index."
+                is AppResult.Error -> _indexStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun scanDuplicates(context: Context, tab: CleanerTab) {
+        viewModelScope.launch {
+            _isScanningDuplicates.value = true
+            _cleanerStatusMessage.value = null
+            val rules = container.backupRepository.getFolderRules()
+            val scanner = DuplicateCleanerScanner(context)
+            when (tab) {
+                CleanerTab.EXACT -> {
+                    val groups = withContext(Dispatchers.IO) { scanner.scanExactDuplicates(rules) }
+                    _exactDuplicateGroups.value = groups
+                }
+                CleanerTab.SIMILAR -> {
+                    val groups = withContext(Dispatchers.IO) { scanner.scanSimilarPhotos(rules) }
+                    _similarDuplicateGroups.value = groups
+                }
+            }
+            _isScanningDuplicates.value = false
+        }
+    }
+
+    fun deleteCleanerItemsLegacy(context: Context, items: List<CleanerMediaItem>, tab: CleanerTab) {
+        viewModelScope.launch {
+            var freed = 0L
+            var removed = 0
+            withContext(Dispatchers.IO) {
+                for (item in items) {
+                    val ok = runCatching {
+                        context.contentResolver.delete(Uri.parse(item.uri), null, null) > 0
+                    }.getOrDefault(false)
+                    if (ok) {
+                        removed++
+                        freed += item.sizeBytes
+                    }
+                }
+            }
+            _cleanerStatusMessage.value = "Deleted $removed duplicate(s) (${com.ksm.cloudpool.core.common.ByteFormat.format(freed)} saved)."
+            scanDuplicates(context, tab)
+            refreshGallery(context)
+        }
+    }
+
+    fun setCleanerStatus(message: String?) {
+        _cleanerStatusMessage.value = message
+    }
+
+    // ---- App Lock & Vault Actions ----
+
+    fun onAppBackgrounded() {
+        lastBackgroundedAtMillis = System.currentTimeMillis()
+        // Immediately wipe decrypted temp Vault files when leaving the app.
+        container.vaultDriveManager.wipeAllDecryptedTempFiles()
+    }
+
+    fun onAppForegrounded() {
+        val prefs = appLockPreferences.value
+        val shouldLock = PinSecurity.shouldRelock(
+            appLockEnabled = prefs.isEnabled,
+            backgroundedAtMillis = lastBackgroundedAtMillis,
+            nowMillis = System.currentTimeMillis(),
+            timeoutMillis = prefs.timeout.millis,
+            relockImmediatelyOnBackground = prefs.timeout.relockOnBackground,
+        )
+        if (shouldLock) {
+            _isAppLocked.value = true
+            lockVault()
+        }
+    }
+
+    fun unlockApp() {
+        _isAppLocked.value = false
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.securityRepository.setAppLockEnabled(enabled)
+            if (!enabled) _isAppLocked.value = false
+        }
+    }
+
+    fun setAppLockPin(pin: String) {
+        viewModelScope.launch {
+            val hashed = withContext(Dispatchers.Default) { PinSecurity.hashPin(pin) }
+            container.securityRepository.setPinHash(hashed)
+            container.securityRepository.setAppLockEnabled(true)
+            _settingsStatusMessage.value = "Fallback PIN saved (PBKDF2 hashed)."
+        }
+    }
+
+    fun setLockTimeout(timeout: LockTimeout) {
+        viewModelScope.launch { container.securityRepository.setLockTimeout(timeout) }
+    }
+
+    fun setLockScope(scope: LockScope) {
+        viewModelScope.launch { container.securityRepository.setLockScope(scope) }
+    }
+
+    fun setVaultScreenVisible(visible: Boolean) {
+        _isVaultScreenVisible.value = visible
+    }
+
+    fun acceptVaultWarning() {
+        viewModelScope.launch { container.securityRepository.setVaultWarningAccepted(true) }
+    }
+
+    fun createVaultPassphrase(passphrase: String) {
+        viewModelScope.launch {
+            val verifier = withContext(Dispatchers.Default) { PinSecurity.hashPin(passphrase) }
+            container.securityRepository.setVaultPassphraseVerifier(verifier)
+            _vaultPassphraseMemory.value = passphrase
+            _vaultStatusMessage.value = "Vault unlocked. Passphrase stays in memory only."
+        }
+    }
+
+    fun unlockVaultPassphrase(passphrase: String): Boolean {
+        val verifier = appLockPreferences.value.vaultPassphraseVerifier ?: return false
+        val ok = PinSecurity.verifyPin(passphrase, verifier)
+        if (ok) {
+            _vaultPassphraseMemory.value = passphrase
+            _vaultStatusMessage.value = null
+        }
+        return ok
+    }
+
+    fun lockVault() {
+        _vaultPassphraseMemory.value = null
+        container.vaultDriveManager.wipeAllDecryptedTempFiles()
+    }
+
+    fun wipeDecryptedVaultTemp() {
+        container.vaultDriveManager.wipeAllDecryptedTempFiles()
+    }
+
+    fun encryptAndUploadVaultFile(context: Context, uri: Uri) {
+        val active = activeAccount.value ?: return
+        val pass = _vaultPassphraseMemory.value ?: return
+        viewModelScope.launch {
+            _isVaultBusy.value = true
+            val (name, _) = resolveUriMetadata(context, uri)
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            _vaultStatusMessage.value = "Encrypting & uploading \"$name\"…"
+
+            val token = requireToken(active.email)
+            if (token.isNullOrBlank()) {
+                _isVaultBusy.value = false
+                _vaultStatusMessage.value = "Please re-authorize ${active.email} in Drives."
+                return@launch
+            }
+
+            val res = withContext(Dispatchers.IO) {
+                container.vaultDriveManager.encryptAndUpload(
+                    account = active,
+                    accessToken = token,
+                    sourceUri = uri,
+                    displayName = name,
+                    mimeType = mime,
+                    passphrase = pass,
+                )
+            }
+            when (res) {
+                is AppResult.Success -> {
+                    container.securityRepository.saveVaultItem(res.data)
+                    _vaultStatusMessage.value = "Encrypted \"$name\" → ${res.data.obfuscatedName}"
+                }
+                is AppResult.Error -> _vaultStatusMessage.value = res.message
+            }
+            _isVaultBusy.value = false
+        }
+    }
+
+    fun decryptVaultItemForViewing(item: VaultItem, onReady: (Uri) -> Unit) {
+        val pass = _vaultPassphraseMemory.value ?: return
+        viewModelScope.launch {
+            _isVaultBusy.value = true
+            _vaultStatusMessage.value = "Decrypting \"${item.displayName}\" into secure temp cache…"
+            val token = requireToken(item.driveAccountEmail)
+            if (token.isNullOrBlank()) {
+                _isVaultBusy.value = false
+                _vaultStatusMessage.value = "Re-authorize ${item.driveAccountEmail} in Drives."
+                return@launch
+            }
+            val res = withContext(Dispatchers.IO) {
+                container.vaultDriveManager.downloadAndDecryptToTemp(item, token, pass)
+            }
+            _isVaultBusy.value = false
+            when (res) {
+                is AppResult.Success -> {
+                    _vaultStatusMessage.value = null
+                    onReady(Uri.fromFile(res.data))
+                }
+                is AppResult.Error -> _vaultStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun deleteVaultItem(item: VaultItem) {
+        viewModelScope.launch {
+            _isVaultBusy.value = true
+            val token = container.authClient.getOrRefreshAccessToken(item.driveAccountEmail)
+            if (!token.isNullOrBlank()) {
+                container.fileRepository.trashFile(item.driveAccountEmail, token, item.driveFileId)
+            }
+            container.securityRepository.deleteVaultItem(item.id)
+            _vaultStatusMessage.value = "Deleted \"${item.displayName}\" from Vault."
+            _isVaultBusy.value = false
+        }
+    }
+
+    fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.updatePreferencesDataStore.setAutoCheckEnabled(enabled)
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (_isCheckingUpdates.value) return
+        viewModelScope.launch {
+            val prefs = container.updatePreferencesDataStore.observe().first()
+            val now = System.currentTimeMillis()
+            if (!manual && !UpdateCheckThrottle.shouldAutoCheck(
+                    autoCheckEnabled = prefs.autoCheckEnabled,
+                    lastCheckedAtMillis = prefs.lastCheckedAtMillis,
+                    nowMillis = now,
+                )
+            ) {
+                return@launch
+            }
+
+            _isCheckingUpdates.value = true
+            if (manual) _updateStatusMessage.value = "Checking GitHub Releases…"
+
+            val result = container.updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+            container.updatePreferencesDataStore.recordCheckTime(now)
+            _isCheckingUpdates.value = false
+
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val isDismissed = !manual && prefs.dismissedTag == result.info.tagName
+                    if (!isDismissed) {
+                        _availableUpdate.value = result.info
+                    }
+                    _updateStatusMessage.value = "Update ${result.info.tagName} is available."
+                }
+
+                is UpdateCheckResult.UpToDate -> {
+                    if (manual) {
+                        _updateStatusMessage.value = "CloudPool v${result.currentVersion} is up to date."
+                    }
+                }
+
+                is UpdateCheckResult.Error -> {
+                    if (manual) {
+                        _updateStatusMessage.value = result.message
+                    }
+                }
+
+                UpdateCheckResult.Skipped -> Unit
+            }
+        }
+    }
+
+    fun dismissUpdateDialog(rememberDismissal: Boolean) {
+        val tag = _availableUpdate.value?.tagName
+        _availableUpdate.value = null
+        if (rememberDismissal && !tag.isNullOrBlank()) {
+            viewModelScope.launch {
+                container.updatePreferencesDataStore.dismissTag(tag)
+            }
+        }
+    }
+
+    fun downloadUpdateApk(context: Context, info: AppUpdateInfo) {
+        val id = GitHubUpdateChecker.enqueueApkDownload(context, info)
+        _updateStatusMessage.value = if (id != null) {
+            "Downloading ${info.apkName ?: info.tagName} via DownloadManager…"
+        } else {
+            "Could not start download. Try opening GitHub instead."
+        }
+        _availableUpdate.value = null
     }
 
     suspend fun getFile(accountEmail: String, fileId: String): DriveFile? =

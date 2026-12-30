@@ -19,10 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,14 +35,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ksm.cloudpool.core.common.ByteFormat
@@ -58,8 +70,15 @@ fun BackupScreen(
     onToggleWifiOnly: (Boolean) -> Unit,
     onStartBackup: () -> Unit,
     onStopBackup: () -> Unit,
+    onOpenBackupFolders: () -> Unit = {},
+    onOpenFreeUpSpace: () -> Unit = {},
+    onSyncMasterIndex: (String?) -> Unit = {},
+    onRestoreMasterIndex: (String?) -> Unit = {},
+    indexStatusMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    var showSyncIndexDialog by remember { mutableStateOf(false) }
+    var showRestoreIndexDialog by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
@@ -249,6 +268,90 @@ fun BackupScreen(
             }
         }
 
+        // Quick tools: Backup Folders & Free Up Space
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onOpenBackupFolders,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.FolderCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Folders")
+                }
+                OutlinedButton(
+                    onClick = onOpenFreeUpSpace,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Free Space")
+                }
+            }
+        }
+
+        // Master Index Sync / Reinstall Protection
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Master Index (Reinstall Protection)",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = "Saves your global MD5 receipt catalog to CloudPool Backup/.index/master_index.json (optional AES-256 passphrase).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!indexStatusMessage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = indexStatusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSyncIndexDialog = true },
+                            enabled = hasConnectedAccounts,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sync Index")
+                        }
+                        OutlinedButton(
+                            onClick = { showRestoreIndexDialog = true },
+                            enabled = hasConnectedAccounts,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore")
+                        }
+                    }
+                }
+            }
+        }
+
         // Wi-Fi-only toggle
         item {
             Surface(
@@ -376,4 +479,72 @@ fun BackupScreen(
             }
         }
     }
+
+    if (showSyncIndexDialog) {
+        IndexPassphraseDialog(
+            title = "Sync Master Index",
+            description = "Optional: enter a passphrase to encrypt master_index.json with AES-256-GCM before uploading to Google Drive. Leave blank for standard JSON.",
+            confirmLabel = "Upload Index",
+            onDismiss = { showSyncIndexDialog = false },
+            onConfirm = { pass ->
+                showSyncIndexDialog = false
+                onSyncMasterIndex(pass.takeIf { it.isNotBlank() })
+            },
+        )
+    }
+
+    if (showRestoreIndexDialog) {
+        IndexPassphraseDialog(
+            title = "Restore Master Index",
+            description = "Searches your connected Google Drives for CloudPool Backup/.index/master_index.json. Enter your passphrase if it was encrypted.",
+            confirmLabel = "Restore",
+            onDismiss = { showRestoreIndexDialog = false },
+            onConfirm = { pass ->
+                showRestoreIndexDialog = false
+                onRestoreMasterIndex(pass.takeIf { it.isNotBlank() })
+            },
+        )
+    }
+}
+
+@Composable
+private fun IndexPassphraseDialog(
+    title: String,
+    description: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var passphrase by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text("Passphrase (optional)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(passphrase) }) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }

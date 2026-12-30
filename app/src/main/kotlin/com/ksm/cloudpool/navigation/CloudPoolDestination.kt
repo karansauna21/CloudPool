@@ -25,6 +25,18 @@ data object FilesRoute
 data object BackupRoute
 
 @Serializable
+data object BackupFoldersRoute
+
+@Serializable
+data object FreeUpSpaceRoute
+
+@Serializable
+data object CleanerRoute
+
+@Serializable
+data object VaultRoute
+
+@Serializable
 data object TransfersRoute
 
 @Serializable
@@ -41,6 +53,7 @@ data class PlayerRoute(
     val localUri: String? = null,
     val accountEmail: String? = null,
     val fileId: String? = null,
+    val accountLabelOverride: String? = null,
 )
 
 enum class TopLevelDestination(

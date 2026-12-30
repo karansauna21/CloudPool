@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CloudPool</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">होम</string>
+    <string name="nav_gallery">गैलरी</string>
+    <string name="nav_files">फ़ाइलें</string>
+    <string name="nav_drives">ड्राइव</string>
+    <string name="nav_settings">सेटिंग्स</string>
+
+    <!-- Common actions -->
+    <string name="action_backup_now">अभी बैकअप करें</string>
+    <string name="action_sync_all">सभी सिंक करें</string>
+    <string name="action_free_up_space">जगह खाली करें</string>
+    <string name="action_cleaner">क्लीनर</string>
+    <string name="action_vault">वॉल्ट</string>
+
+    <!-- Widget -->
+    <string name="widget_description">संयुक्त Google Drive स्टोरेज और त्वरित बैकअप बटन दिखाता है।</string>
+    <string name="widget_title">CloudPool स्टोरेज</string>
+    <string name="widget_no_accounts">Google Drive खाता जोड़ें</string>
+    <string name="widget_backup_queued">बैकअप कतार में…</string>
+    <string name="widget_accounts_count">%1$d ड्राइव</string>
+    <string name="widget_last_backup">पिछला: %1$s</string>
+    <string name="widget_never">कभी नहीं</string>
+    <string name="widget_usage_format">%1$s / %2$s उपयोग</string>
+
+    <!-- Language names -->
+    <string name="language_section_title">भाषा</string>
+    <string name="language_system">सिस्टम डिफ़ॉल्ट</string>
+    <string name="language_english">English</string>
+    <string name="language_punjabi">ਪੰਜਾਬੀ (Punjabi)</string>
+    <string name="language_hindi">हिन्दी (Hindi)</string>
+
+    <!-- GitHub Releases Updater -->
+    <string name="updates_section_title">अपडेट</string>
+    <string name="updates_auto_check">रोज़ाना अपडेट जांचें</string>
+    <string name="updates_manual_check">अपडेट जांचें</string>
+    <string name="updates_available_title">नया अपडेट उपलब्ध है</string>
+    <string name="updates_download_apk">APK डाउनलोड करें</string>
+    <string name="updates_open_github">GitHub खोलें</string>
+    <string name="updates_later">बाद में</string>
+</resources>
