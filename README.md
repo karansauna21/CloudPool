@@ -1,68 +1,155 @@
-# CloudPool
+<div align="center">
 
-Native Android app built with Kotlin and Jetpack Compose that pools multiple Google Drive accounts into one unified, privacy-first cloud storage and backup workspace.
+<img src="docs/banner.svg" alt="CloudPool Banner" width="100%" />
 
-## Key Features
-- **Direct Google Login (No Backend Server):** Sign in on-device using Google Play Services Identity Authorization API with the Google Drive scope. Add multiple Google accounts via the system account picker so adding a second account never silently reuses the first.
-- **Combined Storage Pool:** View combined capacity across all connected accounts (e.g., `15 GB + 15 GB + 15 GB = 45 GB`) alongside individual per-account storage bars.
-- **Smart Pooled Phone Backup:** Streams 1,000+ photos, videos, audio, PDFs, docs, APKs, and archives directly to `CloudPool Backup/` subfolders (`Screenshots`, `Images`, `Videos`, `Music`, `PDFs`, `Docs`, `Apps`, `Archives`) with zero temporary staging copies on disk. Skips hidden dot-folders, caches, `Android/data`, and `Android/obb`.
-- **Global Deduplication:** Room receipt table indexed globally by `(md5Hash, sizeBytes)` across all accounts and jobs. If a file is verified on Drive 1, Drives 2 and 3 automatically skip it.
-- **Auto-Failover (45 GB Pool Effect):** Automatically switches to the next connected Google account with free space when an account hits HTTP `403` `storageQuotaExceeded` (or HTTP `507`), stopping cleanly only when all accounts are full.
-- **Unified Gallery:** Local `MediaStore` + backed-up Drive media with `All` / `Photos` / `Videos` tabs, multi-select, share, delete, offline Coil thumbnail disk caching, and backup account badges.
-- **Cloud & Local/SAF File Browser:** Incremental Drive Changes API sync, full Drive CRUD (browse, create folder, upload, download/export, rename, move, copy, trash, restore, permanent delete, share link), plus a SAF local browser with grid/list toggle, sorting, copy/cut/paste conflict resolution, and Zip-Slip-safe ZIP extraction.
-- **Persistent Transfers Queue:** WorkManager-backed queue showing active/completed/failed uploads & downloads with pause, cancel, retry, and exponential backoff.
-- **Built-in Viewers:** Zoomable image viewer (pinch, pan, double-tap), Media3 ExoPlayer video/audio player, and lightweight text/code viewer with line numbers and wrap toggle.
-- **Material 3 Theming:** System, Light, Dark, and true **AMOLED (`#000000`)** modes with Android 12+ dynamic colors.
+<br />
 
-## Download APK
-Download the latest signed APK from **GitHub Releases**:
+<p>
+  <a href="https://github.com/karansauna21/CloudPool/releases/latest">
+    <img src="https://img.shields.io/github/v/release/karansauna21/CloudPool?style=for-the-badge&color=1565C0&label=Release" alt="Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache--2.0-00838F?style=for-the-badge" alt="Apache 2.0 License" />
+  </a>
+  <img src="https://img.shields.io/badge/API-26%2B-4CAF50?style=for-the-badge" alt="Min SDK 26" />
+  <img src="https://img.shields.io/badge/Target%20SDK-36-1976D2?style=for-the-badge" alt="Target SDK 36" />
+  <img src="https://img.shields.io/badge/Kotlin-2.2.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.2.21" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
+</p>
 
-> `https://github.com/karansauna21/CloudPool/releases/latest`
+<h3>Pool multiple Google Drive accounts into one fast, private Android workspace.</h3>
 
-*(To build your own APK, see [SETUP_DRIVE.md](SETUP_DRIVE.md) to register your SHA-1 fingerprint.)*
+<p>
+  <a href="https://github.com/karansauna21/CloudPool/releases/latest"><strong>⬇️ Download Latest APK</strong></a>
+  &nbsp;•&nbsp;
+  <a href="SETUP_DRIVE.md">Google Drive Setup</a>
+  &nbsp;•&nbsp;
+  <a href="PRIVACY.md">Privacy Policy</a>
+  &nbsp;•&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;•&nbsp;
+  <a href="https://github.com/karansauna21/CloudPool/issues">Report a Bug</a>
+</p>
 
-## Privacy
-- **No backend server & no `.env` secrets:** CloudPool communicates directly between your phone and Google Drive API v3 over HTTPS.
-- **Tokens stay in memory only:** OAuth access tokens are cached strictly in RAM (`AccessTokenCache`) and refreshed silently via Google Play Services. Only account identity, quota metadata, active state, and sync cursors are stored in Room.
-- **Safe disconnect:** Disconnecting an account clears only local cache, index, receipts, and the local account row — files on Google Drive are **never** deleted.
+</div>
 
-## Tech Stack & Architecture
-- **App ID / Namespace:** `com.ksm.cloudpool` · **Version:** `1.0.0` (`versionCode = 1`)
-- **SDK / JVM:** `minSdk 26` · `compileSdk 36` · `targetSdk 36` · JVM `17`
-- **Stack:** Kotlin `2.2.21`, Jetpack Compose (BOM `2025.12.00`), Material 3, Room `2.8.0` (KSP, exported schemas `1–4`), WorkManager `2.11.0`, DataStore `1.1.7`, Coil `3.3.0`, Media3 ExoPlayer `1.8.0`, OkHttp `4.12.0`, Kotlinx Serialization `1.9.0`, Play Services Auth `21.5.1`
+---
+
+## ✨ Why CloudPool?
+
+Managing files across multiple free **15 GB** Google Drive accounts is frustrating. **CloudPool** connects your Google accounts **directly on-device** (no backend server, no `.env`, no tracking) and treats them like one unified storage pool — e.g., **`15 GB + 15 GB + 15 GB = 45 GB`**.
+
+| Feature | What It Does |
+| :--- | :--- |
+| **🔐 Direct Multi-Account Auth** | Sign in directly via **Google Play Services Identity Authorization API** with Drive scope. Always opens the system account picker so adding a second account never silently reuses the first. |
+| **📊 Combined Storage Pool** | Live combined storage bar across all connected accounts alongside per-account quota bars, active switching, and safe local-only disconnect. |
+| **☁️ Smart Pooled Backup** | Streams **1,000+ photos, videos, audio, PDFs, docs, APKs & archives** directly to `CloudPool Backup/` subfolders with **zero temporary staging copies** on disk. |
+| **🧬 Global MD5 Deduplication** | Global Room receipt table indexed by `(md5Hash, sizeBytes)` — if `photo1.jpg` is already verified on Drive 1, Drives 2 and 3 automatically skip it. |
+| **🔁 Auto-Failover Pool** | Automatically switches to the next connected Google account with free space when an account hits HTTP `403` `storageQuotaExceeded` (or HTTP `507`), stopping cleanly only when all accounts are full. |
+| **🖼️ Unified Gallery** | Local `MediaStore` + backed-up Drive media with `All` / `Photos` / `Videos` tabs, multi-select, share, delete, **256 MB offline thumbnail disk cache**, and per-tile account badges. |
+| **📁 Drive + Local / SAF Browser** | Incremental Drive Changes API sync + full CRUD (browse, create folder, upload, download/export, rename, move, copy, trash, restore, permanent delete, share link) AND a SAF browser with grid/list toggle, sorting, conflict resolution, and **Zip-Slip-safe ZIP extraction**. |
+| **⏱️ Persistent Transfers Queue** | WorkManager-backed queue with active/completed/failed filters, pause, resume, cancel, retry, Wi-Fi-only toggle, foreground `dataSync` notifications, and exponential backoff. |
+| **🎬 Built-in Viewers** | Pinch-to-zoom image viewer (`1x–5x`), **Media3 ExoPlayer** video/audio player (local & authenticated Drive streaming), and lightweight text/code viewer with line numbers & soft-wrap. |
+| **🎨 Material 3 & True AMOLED** | System, Light, Dark, and pure **`#000000` AMOLED** themes with Android 12+ dynamic wallpaper colors and monochrome adaptive icon support. |
+
+---
+
+## 🏗️ How It Works
+
+```mermaid
+flowchart LR
+    Phone["Phone Storage / MediaStore"] -->|"64 KB Streaming MD5\n(No temp copy)"| Dedup["Global Dedup Receipt DB\n(md5Hash + sizeBytes)"]
+    Dedup -->|"Already verified?\nSkip across all Drives"| Done["Skipped Duplicate"]
+    Dedup -->|"New file"| Pool["BackupAccountPool\n(Active first, then largest free)"]
+    Pool -->|"HTTP 403 quotaExceeded"| Pool
+    Pool --> D1["Google Drive #1\n(15 GB)"]
+    Pool --> D2["Google Drive #2\n(15 GB)"]
+    Pool --> D3["Google Drive #3\n(15 GB)"]
+```
+
+- **RAM-only OAuth tokens:** Access tokens live strictly in `AccessTokenCache` (memory only) and refresh silently via Play Services.
+- **Offline Room v4 index:** Persists only account identity, quota, active state, sync cursors (`changesPageToken`), file metadata, dedup receipts, and transfer queue.
+- **Automatic subfolder sorting:** `CloudPool Backup/` → `Screenshots`, `Images`, `Videos`, `Music`, `PDFs`, `Docs`, `Apps`, `Archives` (automatically skips hidden dot-folders, caches, `Android/data`, and `Android/obb`).
+
+---
+
+## 📥 Download & Install
+
+1. Go to **[GitHub Releases](https://github.com/karansauna21/CloudPool/releases/latest)**.
+2. Download **`CloudPool-v1.0.0.apk`** (and optional `.sha256` checksum to verify integrity).
+3. Install the APK on Android **8.0 (API 26)** or newer.
+4. *(If building your own signed APK, follow [SETUP_DRIVE.md](SETUP_DRIVE.md) to register your keystore's SHA-1 in Google Cloud Console.)*
+
+> **Verify APK checksum (optional):**
+> ```bash
+> sha256sum -c CloudPool-v1.0.0.apk.sha256
+> ```
+
+---
+
+## 🔒 Privacy & Security
+
+- **Zero backend server:** CloudPool talks directly from your phone to `www.googleapis.com` over HTTPS.
+- **Zero disk-persisted tokens:** OAuth tokens are never stored in Room, DataStore, or logs.
+- **Safe disconnect:** Removing an account clears only local cache, index, and receipts — **your Google Drive files are never deleted**.
+- **Archive safety:** ZIP extraction enforces canonical-path Zip-Slip protection plus entry and size caps.
+- Full details: **[PRIVACY.md](PRIVACY.md)**.
+
+---
+
+## 🧰 Tech Stack & Modular Architecture
+
+| Layer | Libraries / Versions |
+| :--- | :--- |
+| **Language & UI** | Kotlin `2.2.21` · Jetpack Compose BOM `2025.12.00` · Material 3 |
+| **Build & SDK** | AGP `8.13.0` · Gradle `8.13` · `minSdk 26` · `compileSdk / targetSdk 36` · JVM `17` |
+| **Storage & Sync** | Room `2.8.0` (KSP, exported schemas `1–4`) · DataStore `1.1.7` · WorkManager `2.11.0` |
+| **Network & Auth** | OkHttp `4.12.0` · Kotlinx Serialization `1.9.0` · Play Services Auth `21.5.1` |
+| **Media & Images** | Media3 ExoPlayer `1.8.0` · Coil `3.3.0` (256 MB offline disk cache) |
 
 ```text
 CloudPool/
-├── app/                # Entry point, splash, navigation, AppContainer DI, release signing guard
+├── app/                   # Entry point, splash, NavHost, AppContainer DI, validateReleaseSigning
 ├── core/
-│   ├── common/         # Pure Kotlin helpers (BackupClassifier, SafeArchiveExtractor, MimeTypes)
-│   └── designsystem/   # Material 3 theme (System/Light/Dark/AMOLED) & shared UI components
-├── domain/             # Pure Kotlin models, repo interfaces, BackupAccountPool, GlobalDedupChecker
-├── data/               # Room v4 + migrations, DataStore, Drive REST v3, Play Services Auth, Workers
-└── feature/            # login, home, gallery, files, backup, transfers, drives, player, settings
+│   ├── common/            # BackupClassifier, SafeArchiveExtractor, MimeTypes, ByteFormat
+│   └── designsystem/      # Material 3 theme (System/Light/Dark/AMOLED) & shared UI components
+├── domain/                # Pure Kotlin models, repos, BackupAccountPool, GlobalDedupChecker
+├── data/                  # Room v4 + migrations, Drive API v3, Play Services Auth, Workers
+└── feature/               # login · home · gallery · files · backup · transfers · drives · player · settings
 ```
 
-## Local Build & Verification
-1. **Google Cloud setup:** Follow [SETUP_DRIVE.md](SETUP_DRIVE.md) to enable the Google Drive API and register your Android OAuth client (`com.ksm.cloudpool` + SHA-1).
-2. **Build debug APK:**
-   ```bash
-   ./gradlew :app:assembleDebug
-   ```
-   Output: `app/build/outputs/apk/debug/app-debug.apk`
-3. **Run unit tests & export Room schemas:**
-   ```bash
-   ./gradlew :core:common:test :domain:test :data:kspDebugKotlin
-   ```
-4. **Release builds (signing required):**
-   Copy [keystore.properties.example](keystore.properties.example) to `keystore.properties` (gitignored) and fill in your credentials, or export `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Release builds run `:app:validateReleaseSigning` and fail cleanly if credentials are missing:
-   ```bash
-   ./gradlew :app:assembleRelease
-   ```
-5. **Room migration test (device/emulator required):**
-   ```bash
-   ./gradlew :data:connectedAndroidTest
-   ```
+---
 
-## License
-Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for full details.
-Copyright 2026 KSM / CloudPool.
+## 🛠️ Local Build & Testing
+
+### Prerequisites
+- JDK 17, Android SDK (API 36), and Android Studio (or CLI).
+- Google Cloud project configured per **[SETUP_DRIVE.md](SETUP_DRIVE.md)**.
+
+### Commands
+```bash
+# Build debug APK
+./gradlew :app:assembleDebug
+
+# Run JVM unit tests (classification, dedup, failover, Zip-Slip & verified copy)
+./gradlew :core:common:test :domain:test testDebugUnitTest
+
+# Export Room schemas
+./gradlew :data:kspDebugKotlin
+
+# Run Room migration test (requires connected device/emulator)
+./gradlew :data:connectedAndroidTest
+
+# Build signed release APK (requires keystore.properties or signing env vars)
+cp keystore.properties.example keystore.properties
+./gradlew :app:assembleRelease
+```
+
+Release builds automatically run `:app:validateReleaseSigning` and fail cleanly if signing credentials or the keystore file are missing. Automated signed releases are published via [`.github/workflows/release.yml`](.github/workflows/release.yml) whenever a `v*` tag is pushed.
+
+---
+
+## 🤝 Contributing & License
+
+- Found a bug or have a feature idea? Open an issue using our [Bug Report](.github/ISSUE_TEMPLATE/bug_report.md) or [Feature Request](.github/ISSUE_TEMPLATE/feature_request.md) template.
+- Licensed under the **[Apache License 2.0](LICENSE)** — Copyright © 2026 **KSM / CloudPool**.

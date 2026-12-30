@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="CloudPool Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B192C" />
+      <stop offset="50%" stop-color="#1565C0" />
+      <stop offset="100%" stop-color="#00838F" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#4FC3F7" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#0B192C" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="28" fill="url(#bg)" />
+  <circle cx="240" cy="160" r="220" fill="url(#glow)" />
+  <circle cx="1040" cy="60" r="180" fill="url(#glow)" />
+
+  <!-- Subtle pool grid dots -->
+  <g fill="#FFFFFF" opacity="0.06">
+    <circle cx="940" cy="120" r="4" /><circle cx="980" cy="120" r="4" /><circle cx="1020" cy="120" r="4" /><circle cx="1060" cy="120" r="4" /><circle cx="1100" cy="120" r="4" />
+    <circle cx="940" cy="160" r="4" /><circle cx="980" cy="160" r="4" /><circle cx="1020" cy="160" r="4" /><circle cx="1060" cy="160" r="4" /><circle cx="1100" cy="160" r="4" />
+    <circle cx="940" cy="200" r="4" /><circle cx="980" cy="200" r="4" /><circle cx="1020" cy="200" r="4" /><circle cx="1060" cy="200" r="4" /><circle cx="1100" cy="200" r="4" />
+  </g>
+
+  <!-- CloudPool Icon Mark -->
+  <g transform="translate(88, 72)">
+    <rect width="176" height="176" rx="44" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="2" />
+    <!-- Secondary pooled cloud -->
+    <path d="M126 106H62c-9 0-16-7-16-16 0-7.8 5.6-14.3 13.1-15.7C61.8 62.6 71.1 55 82.3 55c12.3 0 22.6 9.3 23.8 21.3 8.9 1.3 15.8 8.9 15.8 18.2 0 5.6-.1 11.5 4.1 11.5z" fill="#B3E5FC" fill-opacity="0.45" />
+    <!-- Primary cloud -->
+    <path d="M121 124H53c-11.6 0-21-9.4-21-21 0-10.3 7.5-18.9 17.3-20.7C52.1 69.8 63.7 61 77.5 61c16.4 0 30 12.4 31.6 28.4 11.7 1.4 20.9 11.4 20.9 23.4 0 6.2-4 11.2-9 11.2z" fill="#FFFFFF" />
+    <!-- Pool layers inside cloud -->
+    <rect x="61" y="99" width="50" height="7.5" rx="3.75" fill="#1565C0" />
+    <rect x="69" y="110.5" width="34" height="6.5" rx="3.25" fill="#00838F" />
+  </g>
+
+  <!-- Title & Subtitle -->
+  <text x="304" y="142" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="72" font-weight="800" letter-spacing="-1.5">CloudPool</text>
+  <text x="306" y="192" fill="#E3F2FD" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="25" font-weight="400">One unified Android pool for all your Google Drives</text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(306, 218)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="600">
+    <rect x="0" y="0" width="150" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.16" />
+    <text x="75" y="24" fill="#FFFFFF" text-anchor="middle">Multi-Drive Pool</text>
+
+    <rect x="164" y="0" width="142" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.16" />
+    <text x="235" y="24" fill="#FFFFFF" text-anchor="middle">Global Dedup</text>
+
+    <rect x="320" y="0" width="142" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.16" />
+    <text x="391" y="24" fill="#FFFFFF" text-anchor="middle">Auto-Failover</text>
+
+    <rect x="476" y="0" width="166" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.16" />
+    <text x="559" y="24" fill="#FFFFFF" text-anchor="middle">Zero Backend</text>
+  </g>
+</svg>
