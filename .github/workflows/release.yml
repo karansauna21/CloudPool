@@ -25,9 +25,6 @@ jobs:
     name: Test, Sign & Publish CloudPool APK
     runs-on: ubuntu-latest
 
-    env:
-      KEYSTORE_PATH: ${{ runner.temp }}/cloudpool-release.jks
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -66,6 +63,7 @@ jobs:
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=CloudPool-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "KEYSTORE_PATH=${RUNNER_TEMP}/cloudpool-release.jks" >> "$GITHUB_ENV"
 
       - name: Run unit tests
         run: ./gradlew :core:common:test :domain:test testDebugUnitTest --no-daemon
@@ -161,11 +159,11 @@ jobs:
       - name: Clean up temporary keystore file
         if: always()
         run: |
-          if [ -f "$KEYSTORE_PATH" ]; then
+          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "$KEYSTORE_PATH" ]; then
             if command -v shred >/dev/null 2>&1; then
               shred -u "$KEYSTORE_PATH"
             else
               rm -f "$KEYSTORE_PATH"
             fi
           fi
-          rm -f "$KEYSTORE_PATH"
+          rm -f "${RUNNER_TEMP}/cloudpool-release.jks"
