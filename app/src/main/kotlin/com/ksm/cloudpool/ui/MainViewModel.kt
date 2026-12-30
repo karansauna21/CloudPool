@@ -605,17 +605,20 @@ class MainViewModel(
         viewModelScope.launch {
             var deletedCount = 0
             for (item in items) {
-                if (!item.driveAccountEmail.isNullOrBlank() && !item.driveFileId.isNullOrBlank()) {
-                    val token = container.authClient.getOrRefreshAccessToken(item.driveAccountEmail)
+                val driveEmail = item.driveAccountEmail
+                val driveFileId = item.driveFileId
+                if (!driveEmail.isNullOrBlank() && !driveFileId.isNullOrBlank()) {
+                    val token = container.authClient.getOrRefreshAccessToken(driveEmail)
                     if (!token.isNullOrBlank()) {
-                        container.fileRepository.trashFile(item.driveAccountEmail, token, item.driveFileId)
+                        container.fileRepository.trashFile(driveEmail, token, driveFileId)
                         deletedCount++
                     }
                 }
-                if (!item.localUri.isNullOrBlank()) {
+                val localUri = item.localUri
+                if (!localUri.isNullOrBlank()) {
                     val ok = withContext(Dispatchers.IO) {
                         runCatching {
-                            context.contentResolver.delete(Uri.parse(item.localUri), null, null) > 0
+                            context.contentResolver.delete(Uri.parse(localUri), null, null) > 0
                         }.getOrDefault(false)
                     }
                     if (ok) deletedCount++

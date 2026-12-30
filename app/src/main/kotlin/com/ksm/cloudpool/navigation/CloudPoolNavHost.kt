@@ -378,9 +378,11 @@ fun CloudPoolNavHost(
             context.startActivity(Intent.createChooser(sendIntent, "Share ${localUris.size} items"))
         } else {
             val first = items.firstOrNull()
-            if (first?.driveAccountEmail != null && first.driveFileId != null) {
+            val email = first?.driveAccountEmail
+            val fileId = first?.driveFileId
+            if (!email.isNullOrBlank() && !fileId.isNullOrBlank()) {
                 scope.launch {
-                    viewModel.getFile(first.driveAccountEmail, first.driveFileId)?.let(shareLink)
+                    viewModel.getFile(email, fileId)?.let(shareLink)
                 }
             }
         }
