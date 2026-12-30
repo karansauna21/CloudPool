@@ -1,0 +1,337 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "13b759a66d9b03777cb36a6b3342b099",
+    "entities": [
+      {
+        "tableName": "drive_accounts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`email` TEXT NOT NULL, `displayName` TEXT NOT NULL, `photoUrl` TEXT, `totalBytes` INTEGER NOT NULL, `usedBytes` INTEGER NOT NULL, `driveUsageBytes` INTEGER NOT NULL, `trashBytes` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, `needsReauth` INTEGER NOT NULL, `isActive` INTEGER NOT NULL, `rootFolderId` TEXT, `changesPageToken` TEXT, PRIMARY KEY(`email`))",
+        "fields": [
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "photoUrl",
+            "columnName": "photoUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "totalBytes",
+            "columnName": "totalBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "usedBytes",
+            "columnName": "usedBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveUsageBytes",
+            "columnName": "driveUsageBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trashBytes",
+            "columnName": "trashBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSyncedAt",
+            "columnName": "lastSyncedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "needsReauth",
+            "columnName": "needsReauth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rootFolderId",
+            "columnName": "rootFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "changesPageToken",
+            "columnName": "changesPageToken",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "email"
+          ]
+        }
+      },
+      {
+        "tableName": "drive_files",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountEmail` TEXT NOT NULL, `name` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `modifiedTimeMillis` INTEGER NOT NULL, `thumbnailUrl` TEXT, `parentId` TEXT, `webViewLink` TEXT, `isTrashed` INTEGER NOT NULL, PRIMARY KEY(`accountEmail`, `id`), FOREIGN KEY(`accountEmail`) REFERENCES `drive_accounts`(`email`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountEmail",
+            "columnName": "accountEmail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mimeType",
+            "columnName": "mimeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modifiedTimeMillis",
+            "columnName": "modifiedTimeMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "thumbnailUrl",
+            "columnName": "thumbnailUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "parentId",
+            "columnName": "parentId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "webViewLink",
+            "columnName": "webViewLink",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isTrashed",
+            "columnName": "isTrashed",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "accountEmail",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_drive_files_accountEmail",
+            "unique": false,
+            "columnNames": [
+              "accountEmail"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_drive_files_accountEmail` ON `${TABLE_NAME}` (`accountEmail`)"
+          },
+          {
+            "name": "index_drive_files_accountEmail_parentId",
+            "unique": false,
+            "columnNames": [
+              "accountEmail",
+              "parentId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_drive_files_accountEmail_parentId` ON `${TABLE_NAME}` (`accountEmail`, `parentId`)"
+          },
+          {
+            "name": "index_drive_files_isTrashed",
+            "unique": false,
+            "columnNames": [
+              "isTrashed"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_drive_files_isTrashed` ON `${TABLE_NAME}` (`isTrashed`)"
+          },
+          {
+            "name": "index_drive_files_modifiedTimeMillis",
+            "unique": false,
+            "columnNames": [
+              "modifiedTimeMillis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_drive_files_modifiedTimeMillis` ON `${TABLE_NAME}` (`modifiedTimeMillis`)"
+          },
+          {
+            "name": "index_drive_files_name",
+            "unique": false,
+            "columnNames": [
+              "name"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_drive_files_name` ON `${TABLE_NAME}` (`name`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "drive_accounts",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "accountEmail"
+            ],
+            "referencedColumns": [
+              "email"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "backup_receipts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`md5Hash` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `driveAccountEmail` TEXT NOT NULL, `driveFileId` TEXT NOT NULL, `folderName` TEXT NOT NULL, `displayName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `localUri` TEXT NOT NULL, `backedUpAt` INTEGER NOT NULL, `verifiedOnDrive` INTEGER NOT NULL, PRIMARY KEY(`md5Hash`, `sizeBytes`))",
+        "fields": [
+          {
+            "fieldPath": "md5Hash",
+            "columnName": "md5Hash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveAccountEmail",
+            "columnName": "driveAccountEmail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "folderName",
+            "columnName": "folderName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mimeType",
+            "columnName": "mimeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localUri",
+            "columnName": "localUri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "backedUpAt",
+            "columnName": "backedUpAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verifiedOnDrive",
+            "columnName": "verifiedOnDrive",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "md5Hash",
+            "sizeBytes"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_backup_receipts_driveAccountEmail",
+            "unique": false,
+            "columnNames": [
+              "driveAccountEmail"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_backup_receipts_driveAccountEmail` ON `${TABLE_NAME}` (`driveAccountEmail`)"
+          },
+          {
+            "name": "index_backup_receipts_driveAccountEmail_driveFileId",
+            "unique": false,
+            "columnNames": [
+              "driveAccountEmail",
+              "driveFileId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_backup_receipts_driveAccountEmail_driveFileId` ON `${TABLE_NAME}` (`driveAccountEmail`, `driveFileId`)"
+          },
+          {
+            "name": "index_backup_receipts_folderName",
+            "unique": false,
+            "columnNames": [
+              "folderName"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_backup_receipts_folderName` ON `${TABLE_NAME}` (`folderName`)"
+          },
+          {
+            "name": "index_backup_receipts_backedUpAt",
+            "unique": false,
+            "columnNames": [
+              "backedUpAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_backup_receipts_backedUpAt` ON `${TABLE_NAME}` (`backedUpAt`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '13b759a66d9b03777cb36a6b3342b099')"
+    ]
+  }
+}

@@ -1,0 +1,171 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g., 1.0.0)'
+        required: false
+        default: '1.0.0'
+        type: string
+      build_debug:
+        description: 'Also build a debug APK artifact'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Test, Sign & Publish CloudPool APK
+    runs-on: ubuntu-latest
+
+    env:
+      KEYSTORE_PATH: ${{ runner.temp }}/cloudpool-release.jks
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF_NAME}"
+            VERSION="${RAW_TAG#v}"
+            TAG_NAME="${RAW_TAG}"
+            IS_TAG="true"
+          else
+            VERSION="${{ inputs.version || '1.0.0' }}"
+            TAG_NAME="v${VERSION}"
+            IS_TAG="false"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=CloudPool-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: ./gradlew :core:common:test :domain:test testDebugUnitTest --no-daemon
+
+      - name: Decode release keystore from GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing secret KEYSTORE_BASE64. Add all signing secrets in Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Package APK & generate SHA-256 checksum
+        id: package
+        run: |
+          mkdir -p release-output
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SRC_APK" ]; then
+            echo "::error::Release APK not found at $SRC_APK"
+            exit 1
+          fi
+          OUT_APK="release-output/${{ steps.meta.outputs.apk_name }}"
+          cp "$SRC_APK" "$OUT_APK"
+          (cd release-output && sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256")
+          echo "out_apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          ls -lh release-output/
+
+      - name: Print APK SHA-1 fingerprint to workflow summary
+        run: |
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::warning::apksigner not found in build-tools"
+            exit 0
+          fi
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "${{ steps.package.outputs.out_apk }}")"
+          echo "$CERT_INFO"
+          {
+            echo "### CloudPool Release APK Signature"
+            echo ""
+            echo "- **APK:** \`${{ steps.meta.outputs.apk_name }}\`"
+            echo "- **Version:** \`${{ steps.meta.outputs.version }}\`"
+            echo "- **Package:** \`com.ksm.cloudpool\`"
+            echo ""
+            echo '```text'
+            echo "$CERT_INFO" | grep -E "SHA-1|SHA-256|Signer #1 certificate DN" || echo "$CERT_INFO"
+            echo '```'
+            echo ""
+            echo "Add the **SHA-1** fingerprint above to your Android OAuth 2.0 Client ID in Google Cloud Console."
+            echo ""
+            echo "#### APK File SHA-256"
+            echo '```text'
+            cat "release-output/${{ steps.meta.outputs.apk_name }}.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build debug APK (only when explicitly requested)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_debug }}
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "release-output/CloudPool-v${{ steps.meta.outputs.version }}-debug.apk"
+
+      - name: Upload APK build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloudPool-v${{ steps.meta.outputs.version }}-apks
+          path: release-output/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ steps.meta.outputs.is_tag == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: CloudPool ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-output/${{ steps.meta.outputs.apk_name }}
+            release-output/${{ steps.meta.outputs.apk_name }}.sha256
+
+      - name: Clean up temporary keystore file
+        if: always()
+        run: |
+          if [ -f "$KEYSTORE_PATH" ]; then
+            if command -v shred >/dev/null 2>&1; then
+              shred -u "$KEYSTORE_PATH"
+            else
+              rm -f "$KEYSTORE_PATH"
+            fi
+          fi
+          rm -f "$KEYSTORE_PATH"

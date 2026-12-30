@@ -1,0 +1,874 @@
+package com.ksm.cloudpool.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import coil3.SingletonImageLoader
+import com.ksm.cloudpool.core.common.AppResult
+import com.ksm.cloudpool.core.common.MimeTypes
+import com.ksm.cloudpool.data.backup.DeviceMediaScanner
+import com.ksm.cloudpool.data.worker.BackupScheduler
+import com.ksm.cloudpool.data.worker.DriveSyncScheduler
+import com.ksm.cloudpool.data.worker.PooledBackupWorker
+import com.ksm.cloudpool.data.worker.TransferScheduler
+import com.ksm.cloudpool.di.AppContainer
+import com.ksm.cloudpool.domain.model.AppThemeMode
+import com.ksm.cloudpool.domain.model.BackupPreferences
+import com.ksm.cloudpool.domain.model.BackupProgress
+import com.ksm.cloudpool.domain.model.BackupReceipt
+import com.ksm.cloudpool.domain.model.BackupSummary
+import com.ksm.cloudpool.domain.model.DriveAccount
+import com.ksm.cloudpool.domain.model.DriveFile
+import com.ksm.cloudpool.domain.model.PoolSummary
+import com.ksm.cloudpool.domain.model.ThemePreferences
+import com.ksm.cloudpool.domain.model.TransferDirection
+import com.ksm.cloudpool.domain.model.TransferItem
+import com.ksm.cloudpool.domain.model.TransferStatus
+import com.ksm.cloudpool.feature.files.FilesViewMode
+import com.ksm.cloudpool.feature.files.FolderBreadcrumb
+import com.ksm.cloudpool.feature.gallery.GalleryMediaItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+data class StartupState(
+    val isReady: Boolean = false,
+    val hasConnectedAccount: Boolean = false,
+)
+
+class MainViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
+
+    private val _startupState = MutableStateFlow(StartupState())
+    val startupState: StateFlow<StartupState> = _startupState.asStateFlow()
+
+    val themePreferences: StateFlow<ThemePreferences> =
+        container.preferencesRepository.observeThemePreferences()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = ThemePreferences(),
+            )
+
+    val accounts: StateFlow<List<DriveAccount>> =
+        container.observeAccountsUseCase()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val activeAccount: StateFlow<DriveAccount?> = accounts
+        .map { list -> list.firstOrNull { it.isActive } ?: list.firstOrNull() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    val poolSummary: StateFlow<PoolSummary> =
+        container.getPoolSummaryUseCase()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = PoolSummary(0, 0L, 0L, 0),
+            )
+
+    val backupSummary: StateFlow<BackupSummary> =
+        container.backupRepository.observeSummary()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = BackupSummary(),
+            )
+
+    val backupPreferences: StateFlow<BackupPreferences> =
+        container.backupRepository.observePreferences()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = BackupPreferences(),
+            )
+
+    val backupReceipts: StateFlow<List<BackupReceipt>> =
+        container.backupRepository.observeReceipts(limit = 200)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    private val _backupProgress = MutableStateFlow(BackupProgress())
+    val backupProgress: StateFlow<BackupProgress> = _backupProgress.asStateFlow()
+
+    val transfers: StateFlow<List<TransferItem>> =
+        container.transferRepository.observeAll()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    private val _localMedia = MutableStateFlow<List<GalleryMediaItem>>(emptyList())
+
+    val galleryItems: StateFlow<List<GalleryMediaItem>> = combine(
+        _localMedia,
+        backupReceipts,
+        container.fileRepository.observeAllFiles(),
+    ) { local, receipts, driveFiles ->
+        val receiptByUri = receipts.associateBy { it.localUri }
+        val receiptByDriveKey = receipts.associateBy { "${it.driveAccountEmail}_${it.driveFileId}" }
+        val merged = LinkedHashMap<String, GalleryMediaItem>()
+
+        for (item in local) {
+            val receipt = item.localUri?.let { receiptByUri[it] }
+            merged[item.key] = item.copy(
+                driveAccountEmail = receipt?.driveAccountEmail ?: item.driveAccountEmail,
+                driveFileId = receipt?.driveFileId ?: item.driveFileId,
+            )
+        }
+
+        for (df in driveFiles) {
+            if (!MimeTypes.isImage(df.mimeType) && !df.mimeType.startsWith("video/")) continue
+            val driveKey = "${df.accountEmail}_${df.id}"
+            val alreadyFromLocal = receiptByDriveKey[driveKey] != null &&
+                merged.values.any { it.driveAccountEmail == df.accountEmail && it.driveFileId == df.id }
+            if (alreadyFromLocal) continue
+            merged["drive_$driveKey"] = GalleryMediaItem(
+                key = "drive_$driveKey",
+                displayName = df.name,
+                mimeType = df.mimeType,
+                sizeBytes = df.sizeBytes,
+                modifiedTimeMillis = df.modifiedTimeMillis,
+                isVideo = df.mimeType.startsWith("video/"),
+                localUri = null,
+                driveAccountEmail = df.accountEmail,
+                driveFileId = df.id,
+                thumbnailUrl = df.thumbnailUrl,
+            )
+        }
+
+        merged.values.sortedByDescending { it.modifiedTimeMillis }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    private val _safTreeUri = MutableStateFlow<Uri?>(null)
+    val safTreeUri: StateFlow<Uri?> = _safTreeUri.asStateFlow()
+
+    private val _cacheSizeBytes = MutableStateFlow(0L)
+    val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
+
+    private val _settingsStatusMessage = MutableStateFlow<String?>(null)
+    val settingsStatusMessage: StateFlow<String?> = _settingsStatusMessage.asStateFlow()
+
+    val recentFiles: StateFlow<List<DriveFile>> =
+        container.fileRepository.observeRecentFiles(limit = 20)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    private val _filesViewMode = MutableStateFlow(FilesViewMode.BROWSE)
+    val filesViewMode: StateFlow<FilesViewMode> = _filesViewMode.asStateFlow()
+
+    private val _breadcrumbs = MutableStateFlow<List<FolderBreadcrumb>>(emptyList())
+    val breadcrumbs: StateFlow<List<FolderBreadcrumb>> = _breadcrumbs.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedAccountFilter = MutableStateFlow<String?>(null)
+    val selectedAccountFilter: StateFlow<String?> = _selectedAccountFilter.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val foldersForMove: StateFlow<List<DriveFile>> = activeAccount
+        .flatMapLatest { active ->
+            if (active == null) {
+                flowOf(emptyList())
+            } else {
+                container.fileRepository.observeFoldersForAccount(active.email)
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val displayedFiles: StateFlow<List<DriveFile>> = combine(
+        _filesViewMode,
+        _searchQuery,
+        _selectedAccountFilter,
+        activeAccount,
+        _breadcrumbs,
+    ) { mode, query, accountFilter, active, crumbs ->
+        FilesQueryState(mode, query, accountFilter, active, crumbs)
+    }.flatMapLatest { state ->
+        when {
+            state.query.isNotBlank() -> {
+                container.observeFilesUseCase(
+                    query = state.query,
+                    accountEmail = if (state.mode == FilesViewMode.BROWSE) {
+                        state.active?.email
+                    } else {
+                        state.accountFilter
+                    },
+                )
+            }
+
+            state.mode == FilesViewMode.TRASH -> {
+                container.fileRepository.observeTrashedFiles(state.accountFilter)
+            }
+
+            state.mode == FilesViewMode.ALL -> {
+                container.observeFilesUseCase(query = "", accountEmail = state.accountFilter)
+            }
+
+            else -> {
+                val active = state.active
+                val currentFolderId = state.crumbs.lastOrNull()?.id ?: active?.rootFolderId
+                if (active != null && !currentFolderId.isNullOrBlank()) {
+                    container.fileRepository.observeFolderContents(active.email, currentFolderId)
+                } else if (active != null) {
+                    container.fileRepository.observeFilesForAccount(active.email)
+                } else {
+                    flowOf(emptyList())
+                }
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    private val _isAuthorizing = MutableStateFlow(false)
+    val isAuthorizing: StateFlow<Boolean> = _isAuthorizing.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _driveStatusMessage = MutableStateFlow<String?>(null)
+    val driveStatusMessage: StateFlow<String?> = _driveStatusMessage.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val initialAccounts = container.observeAccountsUseCase().first()
+            container.preferencesRepository.observeThemePreferences().first()
+            _startupState.value = StartupState(
+                isReady = true,
+                hasConnectedAccount = initialAccounts.isNotEmpty(),
+            )
+        }
+        viewModelScope.launch {
+            activeAccount.collect { active ->
+                resetBreadcrumbsFor(active)
+            }
+        }
+    }
+
+    private fun resetBreadcrumbsFor(account: DriveAccount?) {
+        _breadcrumbs.value = if (account != null) {
+            val rootId = account.rootFolderId ?: "root"
+            listOf(FolderBreadcrumb(id = rootId, name = account.email.substringBefore("@")))
+        } else {
+            emptyList()
+        }
+    }
+
+    fun setAuthorizing(authorizing: Boolean) {
+        _isAuthorizing.value = authorizing
+        if (authorizing) {
+            _authError.value = null
+        }
+    }
+
+    fun setAuthError(message: String?) {
+        _authError.value = message
+        _isAuthorizing.value = false
+    }
+
+    fun onViewModeChange(mode: FilesViewMode) {
+        _filesViewMode.value = mode
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun onSelectAccountFilter(email: String?) {
+        _selectedAccountFilter.value = email
+    }
+
+    fun openFolder(folder: DriveFile) {
+        if (_filesViewMode.value != FilesViewMode.BROWSE) {
+            _filesViewMode.value = FilesViewMode.BROWSE
+        }
+        viewModelScope.launch {
+            val currentActive = activeAccount.value
+            if (currentActive?.email != folder.accountEmail) {
+                container.accountRepository.setActiveAccount(folder.accountEmail)
+                val targetAccount = accounts.value.firstOrNull { it.email == folder.accountEmail }
+                val rootId = targetAccount?.rootFolderId ?: "root"
+                _breadcrumbs.value = listOf(
+                    FolderBreadcrumb(rootId, folder.accountEmail.substringBefore("@")),
+                    FolderBreadcrumb(folder.id, folder.name),
+                )
+            } else {
+                val existing = _breadcrumbs.value
+                if (existing.lastOrNull()?.id != folder.id) {
+                    _breadcrumbs.value = existing + FolderBreadcrumb(folder.id, folder.name)
+                }
+            }
+        }
+    }
+
+    fun navigateToBreadcrumb(index: Int) {
+        val current = _breadcrumbs.value
+        if (index in current.indices) {
+            _breadcrumbs.value = current.subList(0, index + 1)
+        }
+    }
+
+    fun navigateUpFolder() {
+        val current = _breadcrumbs.value
+        if (current.size > 1) {
+            _breadcrumbs.value = current.dropLast(1)
+        }
+    }
+
+    fun switchActiveAccount(account: DriveAccount) {
+        viewModelScope.launch {
+            container.accountRepository.setActiveAccount(account.email)
+            _driveStatusMessage.value = "Switched active Drive to ${account.email}."
+        }
+    }
+
+    fun onAuthorizedTokenReceived(
+        emailHint: String?,
+        accessToken: String,
+        onSuccess: (DriveAccount) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            _isAuthorizing.value = true
+            _authError.value = null
+
+            when (val profile = container.accountRepository.refreshAccountProfile(emailHint, accessToken)) {
+                is AppResult.Success -> {
+                    val account = profile.data
+                    _driveStatusMessage.value = "Connected ${account.email}. Syncing files…"
+                    _isAuthorizing.value = false
+                    onSuccess(account)
+                    syncAccountWithToken(account.email, accessToken, forceFullSync = false)
+                }
+
+                is AppResult.Error -> {
+                    _authError.value = profile.message
+                    _driveStatusMessage.value = profile.message
+                    _isAuthorizing.value = false
+                }
+            }
+        }
+    }
+
+    fun syncAccount(account: DriveAccount) {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            val token = container.authClient.getOrRefreshAccessToken(account.email)
+            if (token.isNullOrBlank()) {
+                container.accountRepository.markNeedsReauth(account.email, needsReauth = true)
+                _driveStatusMessage.value = "Please re-authorize ${account.email}."
+                _isSyncing.value = false
+                return@launch
+            }
+            container.accountRepository.refreshAccountProfile(account.email, token)
+            syncAccountWithToken(account.email, token, forceFullSync = false)
+        }
+    }
+
+    fun syncAllAccounts(context: Context) {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            val list = container.accountRepository.getAccounts()
+            var totalUpserted = 0
+            var totalRemoved = 0
+            var incrementalCount = 0
+            for (account in list) {
+                val token = container.authClient.getOrRefreshAccessToken(account.email)
+                if (token.isNullOrBlank()) {
+                    container.accountRepository.markNeedsReauth(account.email, needsReauth = true)
+                    continue
+                }
+                container.accountRepository.refreshAccountProfile(account.email, token)
+                when (val result = container.fileRepository.syncAccountFiles(account.email, token)) {
+                    is AppResult.Success -> {
+                        totalUpserted += result.data.upsertedCount
+                        totalRemoved += result.data.removedCount
+                        if (result.data.isIncremental) incrementalCount++
+                    }
+
+                    is AppResult.Error -> _driveStatusMessage.value = result.message
+                }
+            }
+            if (list.isNotEmpty()) {
+                val modeText = if (incrementalCount == list.size) "incremental" else "synced"
+                _driveStatusMessage.value =
+                    "Done ($modeText): $totalUpserted updated, $totalRemoved removed."
+            }
+            _isSyncing.value = false
+            DriveSyncScheduler.enqueueImmediateSync(context)
+        }
+    }
+
+    private suspend fun syncAccountWithToken(
+        email: String,
+        accessToken: String,
+        forceFullSync: Boolean,
+    ) {
+        _isSyncing.value = true
+        when (
+            val result = container.fileRepository.syncAccountFiles(
+                accountEmail = email,
+                accessToken = accessToken,
+                forceFullSync = forceFullSync,
+            )
+        ) {
+            is AppResult.Success -> {
+                container.accountRepository.markNeedsReauth(email, needsReauth = false)
+                val label = if (result.data.isIncremental) "Delta sync" else "Full sync"
+                _driveStatusMessage.value =
+                    "$label for $email: ${result.data.upsertedCount} updated, ${result.data.removedCount} removed."
+            }
+
+            is AppResult.Error -> {
+                _driveStatusMessage.value = result.message
+            }
+        }
+        _isSyncing.value = false
+    }
+
+    /**
+     * Disconnects locally only (clears local cache, index, and account record).
+     * Never deletes any file on Google Drive.
+     */
+    fun disconnectAccount(account: DriveAccount) {
+        viewModelScope.launch {
+            container.removeAccountUseCase(account.email)
+            if (_selectedAccountFilter.value == account.email) {
+                _selectedAccountFilter.value = null
+            }
+            _driveStatusMessage.value = "Disconnected ${account.email} (Drive files untouched)."
+        }
+    }
+
+    // ---- Core Drive Actions ----
+
+    fun createFolder(name: String) {
+        val active = activeAccount.value ?: return
+        val parentId = _breadcrumbs.value.lastOrNull()?.id ?: active.rootFolderId
+        viewModelScope.launch {
+            val token = requireToken(active.email) ?: return@launch
+            when (val res = container.fileRepository.createFolder(active.email, token, name, parentId)) {
+                is AppResult.Success -> _driveStatusMessage.value = "Created folder \"${res.data.name}\"."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun uploadFile(context: Context, uri: Uri) {
+        val active = activeAccount.value ?: return
+        val parentId = _breadcrumbs.value.lastOrNull()?.id ?: active.rootFolderId
+        viewModelScope.launch {
+            val resolver = context.contentResolver
+            val (displayName, sizeBytes) = resolveUriMetadata(context, uri)
+            val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+            val transferId = UUID.randomUUID().toString()
+            container.transferRepository.upsert(
+                TransferItem(
+                    id = transferId,
+                    direction = TransferDirection.UPLOAD,
+                    status = TransferStatus.QUEUED,
+                    fileName = displayName,
+                    mimeType = mimeType,
+                    accountEmail = active.email,
+                    localUri = uri.toString(),
+                    parentFolderId = parentId,
+                    totalBytes = sizeBytes,
+                ),
+            )
+            TransferScheduler.enqueue(context, transferId)
+            _driveStatusMessage.value = "Queued upload: \"$displayName\" (see Transfers)."
+        }
+    }
+
+    fun downloadFile(context: Context, file: DriveFile, destinationUri: Uri) {
+        viewModelScope.launch {
+            val transferId = UUID.randomUUID().toString()
+            container.transferRepository.upsert(
+                TransferItem(
+                    id = transferId,
+                    direction = TransferDirection.DOWNLOAD,
+                    status = TransferStatus.QUEUED,
+                    fileName = file.name,
+                    mimeType = file.mimeType,
+                    accountEmail = file.accountEmail,
+                    localUri = destinationUri.toString(),
+                    driveFileId = file.id,
+                    totalBytes = file.sizeBytes,
+                ),
+            )
+            TransferScheduler.enqueue(context, transferId)
+            _driveStatusMessage.value = "Queued download: \"${file.name}\" (see Transfers)."
+        }
+    }
+
+    fun pauseTransfer(context: Context, item: TransferItem) {
+        viewModelScope.launch {
+            TransferScheduler.cancel(context, item.id)
+            container.transferRepository.updateStatus(item.id, TransferStatus.PAUSED)
+        }
+    }
+
+    fun resumeOrRetryTransfer(context: Context, item: TransferItem) {
+        viewModelScope.launch {
+            container.transferRepository.updateStatus(
+                id = item.id,
+                status = TransferStatus.QUEUED,
+                errorMessage = null,
+            )
+            TransferScheduler.enqueue(context, item.id)
+        }
+    }
+
+    fun cancelTransfer(context: Context, item: TransferItem) {
+        viewModelScope.launch {
+            TransferScheduler.cancel(context, item.id)
+            container.transferRepository.updateStatus(item.id, TransferStatus.CANCELLED)
+        }
+    }
+
+    fun clearCompletedTransfers() {
+        viewModelScope.launch {
+            container.transferRepository.clearCompleted()
+        }
+    }
+
+    fun refreshGallery(context: Context) {
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                DeviceMediaScanner(context).scanEligibleFiles()
+                    .filter { it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/") }
+                    .map { c ->
+                        GalleryMediaItem(
+                            key = "local_${c.contentUri}",
+                            displayName = c.displayName,
+                            mimeType = c.mimeType,
+                            sizeBytes = c.sizeBytes,
+                            modifiedTimeMillis = c.modifiedSeconds * 1000L,
+                            isVideo = c.mimeType.startsWith("video/"),
+                            localUri = c.contentUri.toString(),
+                        )
+                    }
+            }
+            _localMedia.value = items
+        }
+    }
+
+    fun deleteGalleryItems(context: Context, items: List<GalleryMediaItem>) {
+        viewModelScope.launch {
+            var deletedCount = 0
+            for (item in items) {
+                if (!item.driveAccountEmail.isNullOrBlank() && !item.driveFileId.isNullOrBlank()) {
+                    val token = container.authClient.getOrRefreshAccessToken(item.driveAccountEmail)
+                    if (!token.isNullOrBlank()) {
+                        container.fileRepository.trashFile(item.driveAccountEmail, token, item.driveFileId)
+                        deletedCount++
+                    }
+                }
+                if (!item.localUri.isNullOrBlank()) {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.delete(Uri.parse(item.localUri), null, null) > 0
+                        }.getOrDefault(false)
+                    }
+                    if (ok) deletedCount++
+                }
+            }
+            refreshGallery(context)
+            _driveStatusMessage.value = "Processed deletion for $deletedCount item(s)."
+        }
+    }
+
+    fun setSafTreeUri(context: Context, uri: Uri) {
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        }
+        _safTreeUri.value = uri
+    }
+
+    fun refreshCacheSize(context: Context) {
+        viewModelScope.launch {
+            _cacheSizeBytes.value = withContext(Dispatchers.IO) {
+                directorySize(context.cacheDir)
+            }
+        }
+    }
+
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
+    fun clearAppCache(context: Context) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val loader = SingletonImageLoader.get(context)
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
+                context.cacheDir?.deleteRecursively()
+                context.cacheDir?.mkdirs()
+            }
+            refreshCacheSize(context)
+            _settingsStatusMessage.value = "Cache cleared (accounts & receipts untouched)."
+        }
+    }
+
+    private fun directorySize(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.listFiles()?.sumOf(::directorySize) ?: 0L
+    }
+
+    fun renameFile(file: DriveFile, newName: String) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (val res = container.fileRepository.renameFile(file.accountEmail, token, file.id, newName)) {
+                is AppResult.Success -> _driveStatusMessage.value = "Renamed to \"${res.data.name}\"."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun moveFile(file: DriveFile, newParentId: String) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (
+                val res = container.fileRepository.moveFile(
+                    accountEmail = file.accountEmail,
+                    accessToken = token,
+                    fileId = file.id,
+                    oldParentId = file.parentId,
+                    newParentId = newParentId,
+                )
+            ) {
+                is AppResult.Success -> _driveStatusMessage.value = "Moved \"${res.data.name}\"."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun copyFile(file: DriveFile, newName: String?, targetParentId: String?) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (
+                val res = container.fileRepository.copyFile(
+                    accountEmail = file.accountEmail,
+                    accessToken = token,
+                    fileId = file.id,
+                    newName = newName,
+                    targetParentId = targetParentId,
+                )
+            ) {
+                is AppResult.Success -> _driveStatusMessage.value = "Copied to \"${res.data.name}\"."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun trashFile(file: DriveFile) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (val res = container.fileRepository.trashFile(file.accountEmail, token, file.id)) {
+                is AppResult.Success -> _driveStatusMessage.value = "Moved \"${file.name}\" to Trash."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun restoreFile(file: DriveFile) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (val res = container.fileRepository.restoreFile(file.accountEmail, token, file.id)) {
+                is AppResult.Success -> _driveStatusMessage.value = "Restored \"${file.name}\"."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun deleteFilePermanently(file: DriveFile) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (
+                val res = container.fileRepository.deleteFilePermanently(
+                    accountEmail = file.accountEmail,
+                    accessToken = token,
+                    fileId = file.id,
+                )
+            ) {
+                is AppResult.Success -> _driveStatusMessage.value = "Deleted \"${file.name}\" permanently."
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    fun fetchShareLink(file: DriveFile, onLinkReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val token = requireToken(file.accountEmail) ?: return@launch
+            when (val res = container.fileRepository.fetchShareLink(file.accountEmail, token, file.id)) {
+                is AppResult.Success -> onLinkReady(res.data)
+                is AppResult.Error -> _driveStatusMessage.value = res.message
+            }
+        }
+    }
+
+    private suspend fun requireToken(email: String): String? {
+        val token = container.authClient.getOrRefreshAccessToken(email)
+        if (token.isNullOrBlank()) {
+            container.accountRepository.markNeedsReauth(email, needsReauth = true)
+            _driveStatusMessage.value = "Please re-authorize $email in Drives."
+            return null
+        }
+        return token
+    }
+
+    private fun resolveUriMetadata(context: Context, uri: Uri): Pair<String, Long> {
+        var name = "upload"
+        var size = 0L
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                    name = cursor.getString(nameIndex)
+                }
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    size = cursor.getLong(sizeIndex)
+                }
+            }
+        }
+        return name to size
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            container.preferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesRepository.setDynamicColor(enabled)
+        }
+    }
+
+    fun enqueueBackgroundSync(context: Context) {
+        DriveSyncScheduler.enqueueImmediateSync(context)
+        _driveStatusMessage.value = "Background sync scheduled."
+    }
+
+    fun observeBackupWorker(context: Context) {
+        viewModelScope.launch {
+            BackupScheduler.observeBackupWork(context).collect { infos ->
+                val info = infos.firstOrNull() ?: return@collect
+                val data = if (info.state == WorkInfo.State.RUNNING) info.progress else info.outputData
+                val isRunning = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
+                val statusFallback = when (info.state) {
+                    WorkInfo.State.ENQUEUED -> if (backupPreferences.value.wifiOnly) {
+                        "Waiting for Wi-Fi connection…"
+                    } else {
+                        "Waiting for network connection…"
+                    }
+                    WorkInfo.State.RUNNING -> "Backing up files…"
+                    WorkInfo.State.SUCCEEDED -> "Backup complete."
+                    WorkInfo.State.FAILED -> "Backup failed."
+                    WorkInfo.State.CANCELLED -> "Backup stopped."
+                    WorkInfo.State.BLOCKED -> "Backup waiting…"
+                }
+                _backupProgress.value = BackupProgress(
+                    isRunning = isRunning,
+                    uploadedCount = data.getInt(PooledBackupWorker.KEY_UPLOADED, 0),
+                    skippedDuplicates = data.getInt(PooledBackupWorker.KEY_SKIPPED, 0),
+                    failedCount = data.getInt(PooledBackupWorker.KEY_FAILED, 0),
+                    totalDiscovered = data.getInt(PooledBackupWorker.KEY_TOTAL, 0),
+                    currentFileName = data.getString(PooledBackupWorker.KEY_CURRENT_FILE).orEmpty(),
+                    currentAccountEmail = data.getString(PooledBackupWorker.KEY_CURRENT_ACCOUNT).orEmpty(),
+                    statusText = data.getString(PooledBackupWorker.KEY_STATUS) ?: statusFallback,
+                    allAccountsFull = data.getBoolean(PooledBackupWorker.KEY_ALL_FULL, false),
+                )
+            }
+        }
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            container.backupRepository.setWifiOnly(enabled)
+        }
+    }
+
+    fun startPooledBackup(context: Context) {
+        BackupScheduler.startBackup(context, wifiOnly = backupPreferences.value.wifiOnly)
+    }
+
+    fun stopPooledBackup(context: Context) {
+        BackupScheduler.stopBackup(context)
+    }
+
+    suspend fun getFile(accountEmail: String, fileId: String): DriveFile? =
+        container.fileRepository.getFileById(accountEmail, fileId)
+
+    suspend fun getAccessTokenForEmail(email: String): String? =
+        container.authClient.getOrRefreshAccessToken(email)
+
+    private data class FilesQueryState(
+        val mode: FilesViewMode,
+        val query: String,
+        val accountFilter: String?,
+        val active: DriveAccount?,
+        val crumbs: List<FolderBreadcrumb>,
+    )
+
+    class Factory(
+        private val container: AppContainer,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MainViewModel(container) as T
+        }
+    }
+}
