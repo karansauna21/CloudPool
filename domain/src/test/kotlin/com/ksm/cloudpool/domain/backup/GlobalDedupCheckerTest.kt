@@ -28,8 +28,17 @@ class GlobalDedupCheckerTest {
         override fun observeFolderRules(): Flow<List<BackupFolderRule>> = flowOf(rules.values.toList())
         override suspend fun getFolderRules(): List<BackupFolderRule> = rules.values.toList()
         override suspend fun upsertFolderRule(rule: BackupFolderRule) { rules[rule.folderKey] = rule }
+        override suspend fun upsertFolderRules(rules: List<BackupFolderRule>) {
+            rules.forEach { this.rules[it.folderKey] = it }
+        }
         override suspend fun deleteFolderRule(folderKey: String) { rules.remove(folderKey) }
         override suspend fun setWifiOnly(enabled: Boolean) { prefs.value = prefs.value.copy(wifiOnly = enabled) }
+        override suspend fun setOnlySelectedFolders(enabled: Boolean) {
+            prefs.value = prefs.value.copy(onlySelectedFolders = enabled)
+        }
+        override suspend fun setSkipVideosOnMobileData(enabled: Boolean) {
+            prefs.value = prefs.value.copy(skipVideosOnMobileData = enabled)
+        }
         override suspend fun setRequireCharging(enabled: Boolean) { prefs.value = prefs.value.copy(requireCharging = enabled) }
         override suspend fun setAutoBackupSchedule(schedule: AutoBackupSchedule) {
             prefs.value = prefs.value.copy(autoBackupSchedule = schedule)

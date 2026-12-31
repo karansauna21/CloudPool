@@ -1,6 +1,8 @@
 package com.ksm.cloudpool.data.worker
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -19,7 +21,18 @@ object BackupScheduler {
     const val UNIQUE_BACKUP_WORK_NAME = "cloudpool_pooled_backup"
     const val UNIQUE_AUTO_BACKUP_WORK_NAME = "cloudpool_scheduled_auto_backup"
 
-    fun startBackup(context: Context, wifiOnly: Boolean) {
+    fun isOnUnmeteredNetwork(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    fun startBackup(
+        context: Context,
+        wifiOnly: Boolean,
+        replaceExisting: Boolean = false,
+    ) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(
                 if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
@@ -38,7 +51,7 @@ object BackupScheduler {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_BACKUP_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
             request,
         )
     }

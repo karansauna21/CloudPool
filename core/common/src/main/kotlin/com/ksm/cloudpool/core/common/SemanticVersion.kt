@@ -49,7 +49,7 @@ data class SemanticVersion(
 
     companion object {
         private val SEMVER_REGEX = Regex(
-            pattern = """^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""",
+            pattern = """^(?:[a-z][a-z0-9._-]*[-_])?v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""",
             option = RegexOption.IGNORE_CASE,
         )
 

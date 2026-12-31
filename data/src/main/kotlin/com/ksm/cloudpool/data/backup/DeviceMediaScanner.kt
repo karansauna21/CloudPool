@@ -53,10 +53,13 @@ class DeviceMediaScanner(
     }
 
     /**
-     * Scans device MediaStore and returns eligible files filtered strictly by [folderRules].
-     * Default behavior for folders without an explicit rule is INCLUDED (true).
+     * Scans device MediaStore and returns eligible files filtered strictly by [folderRules]
+     * and [onlySelectedFolders] (when true, only explicitly included folders are backed up).
      */
-    fun scanEligibleFiles(folderRules: List<BackupFolderRule> = emptyList()): List<LocalBackupCandidate> {
+    fun scanEligibleFiles(
+        folderRules: List<BackupFolderRule> = emptyList(),
+        onlySelectedFolders: Boolean = false,
+    ): List<LocalBackupCandidate> {
         val resolver = context.contentResolver
         val seenUris = LinkedHashMap<String, LocalBackupCandidate>()
         val ruleMap = folderRules.associateBy { it.folderKey.lowercase() }
@@ -69,7 +72,7 @@ class DeviceMediaScanner(
         )
 
         for (collectionUri in sources) {
-            scanCollection(resolver, collectionUri, ruleMap, seenUris)
+            scanCollection(resolver, collectionUri, ruleMap, onlySelectedFolders, seenUris)
         }
 
         // Also include any enabled custom SAF folder trees.
@@ -91,8 +94,11 @@ class DeviceMediaScanner(
      * Groups detected MediaStore files by folder with approximate item count & total bytes,
      * merged with saved [folderRules] (including custom SAF folders).
      */
-    fun detectDeviceFolders(folderRules: List<BackupFolderRule>): List<DetectedDeviceFolder> {
-        val allCandidates = scanEligibleFiles(folderRules = emptyList())
+    fun detectDeviceFolders(
+        folderRules: List<BackupFolderRule>,
+        onlySelectedFolders: Boolean = false,
+    ): List<DetectedDeviceFolder> {
+        val allCandidates = scanEligibleFiles(folderRules = emptyList(), onlySelectedFolders = false)
         val ruleMap = folderRules.associateBy { it.folderKey.lowercase() }
         val grouped = LinkedHashMap<String, MutableList<LocalBackupCandidate>>()
 
@@ -108,7 +114,7 @@ class DeviceMediaScanner(
                 displayName = rule?.displayName ?: folderDisplayName(key),
                 itemCount = items.size,
                 totalBytes = items.sumOf { it.sizeBytes },
-                isIncluded = rule?.isIncluded ?: true,
+                isIncluded = rule?.isIncluded ?: !onlySelectedFolders,
                 isCustomSaf = false,
             )
         }
@@ -143,6 +149,7 @@ class DeviceMediaScanner(
         resolver: ContentResolver,
         collectionUri: Uri,
         ruleMap: Map<String, BackupFolderRule>,
+        onlySelectedFolders: Boolean,
         output: LinkedHashMap<String, LocalBackupCandidate>,
     ) {
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -199,9 +206,9 @@ class DeviceMediaScanner(
                     }
                     val folderKey = normalizeFolderKey(effectiveDirPath)
 
-                    // Strictly honor explicit include/exclude rules (including parent folder rules).
+                    // Strictly honor explicit include/exclude rules (whitelist or blacklist mode).
                     val inclusionMap = ruleMap.mapValues { (_, rule) -> rule.isIncluded }
-                    if (!BackupFolderRuleFilter.isFolderIncluded(effectiveDirPath, inclusionMap)) continue
+                    if (!BackupFolderRuleFilter.isFolderIncluded(effectiveDirPath, inclusionMap, onlySelectedFolders)) continue
 
                     val mimeType = if (mimeIdx >= 0 && !cursor.isNull(mimeIdx)) {
                         cursor.getString(mimeIdx).orEmpty()

@@ -102,6 +102,7 @@ fun SettingsScreen(
     onSelectCardStyle: (AppCardStyle) -> Unit = {},
     onToggleHideInternalRecentFolders: (Boolean) -> Unit = {},
     onToggleWifiOnlyBackup: (Boolean) -> Unit,
+    onToggleSkipVideosOnMobileData: (Boolean) -> Unit = {},
     onToggleRequireCharging: (Boolean) -> Unit = {},
     onSelectAutoBackupSchedule: (AutoBackupSchedule) -> Unit = {},
     onOpenBackupFolders: () -> Unit = {},
@@ -402,9 +403,19 @@ fun SettingsScreen(
                             SettingsCard {
                                 SettingsToggleRow(
                                     title = "Wi-Fi-only backup default",
-                                    description = "Avoid mobile data during pooled phone backups",
+                                    description = if (backupPreferences.wifiOnly) {
+                                        "Waits for Wi-Fi (tap OFF to allow Mobile Data)"
+                                    } else {
+                                        "Allows both Wi-Fi & Mobile Data backups"
+                                    },
                                     checked = backupPreferences.wifiOnly,
                                     onCheckedChange = onToggleWifiOnlyBackup,
+                                )
+                                SettingsToggleRow(
+                                    title = "Skip videos on Mobile Data",
+                                    description = "Upload photos/docs on 4G/5G without burning your pack on big videos",
+                                    checked = backupPreferences.skipVideosOnMobileData,
+                                    onCheckedChange = onToggleSkipVideosOnMobileData,
                                 )
                                 SettingsToggleRow(
                                     title = "Require charging (scheduled)",

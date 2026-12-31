@@ -17,6 +17,9 @@ interface BackupFolderRuleDao {
     @Upsert
     suspend fun upsert(rule: BackupFolderRuleEntity)
 
+    @Upsert
+    suspend fun upsertAll(rules: List<BackupFolderRuleEntity>)
+
     @Query("DELETE FROM backup_folder_rules WHERE folderKey = :folderKey")
     suspend fun deleteByKey(folderKey: String)
 }

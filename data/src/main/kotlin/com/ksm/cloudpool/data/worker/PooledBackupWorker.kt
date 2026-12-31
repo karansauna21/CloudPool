@@ -75,8 +75,16 @@ class PooledBackupWorker(
 
         val pool = BackupAccountPool(initialAccounts)
         val folderRules = backupRepo.getFolderRules()
+        val backupPrefs = backupPrefsStore.observe().first()
+        val onUnmetered = BackupScheduler.isOnUnmeteredNetwork(applicationContext)
 
-        val candidates = scanner.scanEligibleFiles(folderRules = folderRules)
+        val candidates = scanner.scanEligibleFiles(
+            folderRules = folderRules,
+            onlySelectedFolders = backupPrefs.onlySelectedFolders,
+        ).filter { candidate ->
+            // Data-saver: optionally skip videos while on metered mobile data.
+            !(backupPrefs.skipVideosOnMobileData && !onUnmetered && candidate.mimeType.startsWith("video/"))
+        }
         val total = candidates.size
 
         setForegroundSafely(

@@ -41,6 +41,8 @@ data class BackupPreferences(
     val autoBackupSchedule: AutoBackupSchedule = AutoBackupSchedule.OFF,
     val lastAutoBackupAt: Long = 0L,
     val nextAutoBackupAt: Long = 0L,
+    val onlySelectedFolders: Boolean = false,
+    val skipVideosOnMobileData: Boolean = true,
 )
 
 data class BackupFolderRule(

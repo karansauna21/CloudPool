@@ -1294,6 +1294,27 @@ class MainViewModel(
                     requireCharging = prefs.requireCharging,
                 )
             }
+            // If a backup job is currently queued waiting for Wi-Fi and user allowed Mobile Data,
+            // replace the queued job immediately so it starts instead of staying stuck.
+            if (!enabled) {
+                val existing = BackupScheduler.observeBackupWork(context).first()
+                if (existing.any { it.state == WorkInfo.State.ENQUEUED }) {
+                    BackupScheduler.startBackup(context, wifiOnly = false, replaceExisting = true)
+                }
+            }
+        }
+    }
+
+    fun setSkipVideosOnMobileData(enabled: Boolean) {
+        viewModelScope.launch {
+            container.backupRepository.setSkipVideosOnMobileData(enabled)
+        }
+    }
+
+    fun setOnlySelectedFolders(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            container.backupRepository.setOnlySelectedFolders(enabled)
+            refreshBackupFolders(context)
         }
     }
 
@@ -1333,8 +1354,12 @@ class MainViewModel(
     fun refreshBackupFolders(context: Context) {
         viewModelScope.launch {
             val rules = container.backupRepository.getFolderRules()
+            val onlySelected = backupPreferences.value.onlySelectedFolders
             val detected = withContext(Dispatchers.IO) {
-                DeviceMediaScanner(context).detectDeviceFolders(rules)
+                DeviceMediaScanner(context).detectDeviceFolders(
+                    folderRules = rules,
+                    onlySelectedFolders = onlySelected,
+                )
             }
             _detectedFolders.value = detected
         }
@@ -1351,7 +1376,57 @@ class MainViewModel(
                     safTreeUri = folder.safTreeUri,
                 ),
             )
-            refreshBackupFolders(context)
+            // Update state list instantaneously (no slow rescan on every toggle!).
+            _detectedFolders.value = _detectedFolders.value.map {
+                if (it.folderKey == folder.folderKey) it.copy(isIncluded = included) else it
+            }
+        }
+    }
+
+    fun bulkSetBackupFolders(context: Context, folders: List<DetectedDeviceFolder>, included: Boolean) {
+        viewModelScope.launch {
+            if (folders.isEmpty()) return@launch
+            val rules = folders.map { f ->
+                BackupFolderRule(
+                    folderKey = f.folderKey,
+                    displayName = f.displayName,
+                    isIncluded = included,
+                    isCustomSaf = f.isCustomSaf,
+                    safTreeUri = f.safTreeUri,
+                )
+            }
+            container.backupRepository.upsertFolderRules(rules)
+            val keySet = folders.map { it.folderKey }.toSet()
+            _detectedFolders.value = _detectedFolders.value.map {
+                if (it.folderKey in keySet) it.copy(isIncluded = included) else it
+            }
+        }
+    }
+
+    fun applyBackupFolderPreset(context: Context, matchNamesLower: Set<String>) {
+        viewModelScope.launch {
+            val all = _detectedFolders.value
+            if (all.isEmpty()) return@launch
+            // Switch to strict whitelist mode so new random folders stay excluded!
+            container.backupRepository.setOnlySelectedFolders(true)
+            val rules = all.map { f ->
+                val nameLower = f.displayName.lowercase()
+                val keyLower = f.folderKey.lowercase()
+                val matched = matchNamesLower.any { target ->
+                    nameLower == target || keyLower.endsWith("/$target") || keyLower == target
+                }
+                BackupFolderRule(
+                    folderKey = f.folderKey,
+                    displayName = f.displayName,
+                    isIncluded = matched,
+                    isCustomSaf = f.isCustomSaf,
+                    safTreeUri = f.safTreeUri,
+                )
+            }
+            container.backupRepository.upsertFolderRules(rules)
+            _detectedFolders.value = all.mapIndexed { idx, f ->
+                f.copy(isIncluded = rules[idx].isIncluded)
+            }
         }
     }
 
@@ -1435,8 +1510,17 @@ class MainViewModel(
         }
     }
 
-    fun startPooledBackup(context: Context) {
-        BackupScheduler.startBackup(context, wifiOnly = backupPreferences.value.wifiOnly)
+    fun startPooledBackup(
+        context: Context,
+        overrideWifiOnly: Boolean? = null,
+        replaceExisting: Boolean = false,
+    ) {
+        val useWifiOnly = overrideWifiOnly ?: backupPreferences.value.wifiOnly
+        BackupScheduler.startBackup(
+            context = context,
+            wifiOnly = useWifiOnly,
+            replaceExisting = replaceExisting || overrideWifiOnly != null,
+        )
     }
 
     fun stopPooledBackup(context: Context) {

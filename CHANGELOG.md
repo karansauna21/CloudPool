@@ -2,6 +2,21 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [3.0.4] - 2026-12-31
+
+### Fixed
+- **Bottom Navigation Stuck on Drives:** Fixed Navigation Compose state bug (`saveState`/`restoreState` preserving `DrivesRoute` inside `HomeRoute`) so tapping any bottom nav tab (`Home`, `Gallery`, `Files`, `Settings`) switches immediately even when `Drives` is open.
+- **Distinct Home Top-Bar Actions:** Separated all 3 top-bar controls — status pill opens **Backup**, alerts bell opens a dedicated **Account Alerts & Health** dialog, and avatar stack opens **Drives**.
+- **Stuck Wi-Fi Backup Job:** Turning off `Wi-Fi-only` now replaces any queued `ENQUEUED` backup job immediately so backups start on Mobile Data right away.
+- **Updater Prefixed Tag Tolerance:** `SemanticVersion.parse()` now cleanly accepts prefixed tags such as `CloudPool-v3.0.4` in addition to `v3.0.4`.
+
+### Added
+- **Selective Backup Folders Overhaul (101+ Folders Fix):** Instant bulk `Select All` / `Deselect All`, **Whitelist Mode (`Only selected folders`)**, search bar, `All` / `Selected` / `≥ 5 MB` filter chips, 1-tap presets (`Camera Only`, `Camera + Shots`, `+ WhatsApp`), selected folders pinned to top, and live count/size summary.
+- **Smart Mobile Data Prompt & Data Saver:** Tapping **Backup Now** without Wi-Fi offers *Use Once* / *Always Allow* / *Wait Wi-Fi*, plus a new **Skip videos on Mobile Data** toggle in Settings.
+- **Renamed `Local / SAF` → `Phone Files`** in the Files tab for clarity.
+
+---
+
 ## [3.0.3] - 2026-12-31
 
 ### Added

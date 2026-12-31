@@ -60,4 +60,16 @@ class BackupFolderRuleFilterTest {
         )
         assertEquals(listOf("DCIM/Camera", "Movies"), filtered)
     }
+
+    @Test
+    fun whitelistModeOnlyIncludesExplicitlySelectedFolders() {
+        val rules = mapOf(
+            "DCIM/Camera" to true,
+            "Pictures/Screenshots" to true,
+        )
+        assertTrue(BackupFolderRuleFilter.isFolderIncluded("DCIM/Camera", rules, onlySelectedMode = true))
+        assertTrue(BackupFolderRuleFilter.isFolderIncluded("DCIM/Camera/Burst", rules, onlySelectedMode = true))
+        assertFalse(BackupFolderRuleFilter.isFolderIncluded("Download", rules, onlySelectedMode = true))
+        assertFalse(BackupFolderRuleFilter.isFolderIncluded("RandomNewApp", rules, onlySelectedMode = true))
+    }
 }

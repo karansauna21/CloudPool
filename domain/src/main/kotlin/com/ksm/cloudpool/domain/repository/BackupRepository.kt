@@ -14,8 +14,11 @@ interface BackupRepository {
     fun observeFolderRules(): Flow<List<BackupFolderRule>>
     suspend fun getFolderRules(): List<BackupFolderRule>
     suspend fun upsertFolderRule(rule: BackupFolderRule)
+    suspend fun upsertFolderRules(rules: List<BackupFolderRule>)
     suspend fun deleteFolderRule(folderKey: String)
     suspend fun setWifiOnly(enabled: Boolean)
+    suspend fun setOnlySelectedFolders(enabled: Boolean)
+    suspend fun setSkipVideosOnMobileData(enabled: Boolean)
     suspend fun setRequireCharging(enabled: Boolean)
     suspend fun setAutoBackupSchedule(schedule: AutoBackupSchedule)
     suspend fun recordAutoBackupRun(completedAt: Long, nextScheduledAt: Long)

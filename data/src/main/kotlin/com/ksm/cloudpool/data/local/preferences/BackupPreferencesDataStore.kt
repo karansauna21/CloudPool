@@ -26,6 +26,8 @@ class BackupPreferencesDataStore(
         val AUTO_BACKUP_SCHEDULE = stringPreferencesKey("auto_backup_schedule")
         val LAST_AUTO_BACKUP_AT = longPreferencesKey("last_auto_backup_at")
         val NEXT_AUTO_BACKUP_AT = longPreferencesKey("next_auto_backup_at")
+        val ONLY_SELECTED_FOLDERS = booleanPreferencesKey("only_selected_folders")
+        val SKIP_VIDEOS_ON_MOBILE = booleanPreferencesKey("skip_videos_on_mobile_data")
     }
 
     fun observe(): Flow<BackupPreferences> = context.backupDataStore.data.map { prefs ->
@@ -40,11 +42,21 @@ class BackupPreferencesDataStore(
             autoBackupSchedule = schedule,
             lastAutoBackupAt = prefs[Keys.LAST_AUTO_BACKUP_AT] ?: 0L,
             nextAutoBackupAt = prefs[Keys.NEXT_AUTO_BACKUP_AT] ?: 0L,
+            onlySelectedFolders = prefs[Keys.ONLY_SELECTED_FOLDERS] ?: false,
+            skipVideosOnMobileData = prefs[Keys.SKIP_VIDEOS_ON_MOBILE] ?: true,
         )
     }
 
     suspend fun setWifiOnly(enabled: Boolean) {
         context.backupDataStore.edit { prefs -> prefs[Keys.WIFI_ONLY] = enabled }
+    }
+
+    suspend fun setOnlySelectedFolders(enabled: Boolean) {
+        context.backupDataStore.edit { prefs -> prefs[Keys.ONLY_SELECTED_FOLDERS] = enabled }
+    }
+
+    suspend fun setSkipVideosOnMobileData(enabled: Boolean) {
+        context.backupDataStore.edit { prefs -> prefs[Keys.SKIP_VIDEOS_ON_MOBILE] = enabled }
     }
 
     suspend fun setRequireCharging(enabled: Boolean) {

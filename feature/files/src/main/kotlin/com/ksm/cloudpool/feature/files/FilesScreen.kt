@@ -85,7 +85,7 @@ import com.ksm.cloudpool.domain.model.DriveFile
 
 enum class FilesSourceTab(val label: String) {
     DRIVE("Google Drive"),
-    LOCAL("Local / SAF"),
+    LOCAL("Phone Files"),
 }
 
 enum class FilesViewMode(val label: String) {

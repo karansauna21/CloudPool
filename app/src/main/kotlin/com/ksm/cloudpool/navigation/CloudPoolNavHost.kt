@@ -161,6 +161,8 @@ fun CloudPoolNavHost(
     var galleryAccountFilter by remember { mutableStateOf<String?>(null) }
     val currentLanguageTag = themePreferences.languageTag
     var actionTargetFile by remember { mutableStateOf<DriveFile?>(null) }
+    var showAlertsDialog by remember { mutableStateOf(false) }
+    var showMobileDataPrompt by remember { mutableStateOf(false) }
     var pendingAccount by remember { mutableStateOf<Account?>(null) }
     var navigateHomeAfterAuth by remember { mutableStateOf(false) }
     var pendingDownloadFile by remember { mutableStateOf<DriveFile?>(null) }
@@ -447,7 +449,12 @@ fun CloudPoolNavHost(
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            viewModel.startPooledBackup(context)
+            val onUnmetered = com.ksm.cloudpool.data.worker.BackupScheduler.isOnUnmeteredNetwork(context)
+            if (backupPreferences.wifiOnly && !onUnmetered) {
+                showMobileDataPrompt = true
+            } else {
+                viewModel.startPooledBackup(context)
+            }
         } else {
             backupPermissionsLauncher.launch(missing.toTypedArray())
         }
@@ -601,12 +608,19 @@ fun CloudPoolNavHost(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                                val startId = navController.graph.findStartDestination().id
+                                if (destination == TopLevelDestination.HOME) {
+                                    // Always pop back cleanly to Home even when Drives or another screen is on top.
+                                    navController.popBackStack(startId, inclusive = false)
+                                } else if (!selected) {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(startId) {
+                                            inclusive = false
+                                            saveState = false
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = false
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
                                 }
                             },
                             icon = {
@@ -694,6 +708,7 @@ fun CloudPoolNavHost(
                     onOpenGlobalSearch = { navController.navigate(GlobalSearchRoute) { launchSingleTop = true } },
                     onOpenLargeFiles = { navController.navigate(LargeFilesRoute) { launchSingleTop = true } },
                     onOpenBackupHealth = { navController.navigate(BackupHealthRoute) { launchSingleTop = true } },
+                    onOpenAlertsDialog = { showAlertsDialog = true },
                     onPhotoHighlightClick = { hl ->
                         navController.navigate(
                             PlayerRoute(
@@ -859,10 +874,20 @@ fun CloudPoolNavHost(
                 }
                 BackupFoldersScreen(
                     folders = detectedFolders,
+                    onlySelectedMode = backupPreferences.onlySelectedFolders,
+                    onToggleOnlySelectedMode = { enabled ->
+                        viewModel.setOnlySelectedFolders(context, enabled)
+                    },
                     onBack = { navController.popBackStack() },
                     onRefresh = { viewModel.refreshBackupFolders(context) },
                     onToggleFolder = { folder, included ->
                         viewModel.toggleBackupFolderRule(context, folder, included)
+                    },
+                    onBulkSetIncluded = { list, included ->
+                        viewModel.bulkSetBackupFolders(context, list, included)
+                    },
+                    onApplyPreset = { names ->
+                        viewModel.applyBackupFolderPreset(context, names)
                     },
                     onAddCustomSafFolder = { backupSafFolderLauncher.launch(null) },
                     onRemoveCustomSafFolder = { folder ->
@@ -930,6 +955,7 @@ fun CloudPoolNavHost(
                     onSelectCardStyle = viewModel::setCardStyle,
                     onToggleHideInternalRecentFolders = viewModel::setHideInternalRecentFolders,
                     onToggleWifiOnlyBackup = { viewModel.setWifiOnly(context, it) },
+                    onToggleSkipVideosOnMobileData = viewModel::setSkipVideosOnMobileData,
                     onToggleRequireCharging = { viewModel.setRequireCharging(context, it) },
                     onSelectAutoBackupSchedule = { viewModel.setAutoBackupSchedule(context, it) },
                     onOpenBackupFolders = { navController.navigate(BackupFoldersRoute) { launchSingleTop = true } },
@@ -1076,6 +1102,107 @@ fun CloudPoolNavHost(
                 )
             }
         }
+    }
+
+    if (showAlertsDialog) {
+        val alertAccounts = accounts.filter { acc ->
+            acc.needsReauth || (acc.totalBytes > 0L && acc.freeBytes < alertPreferences.lowQuotaThresholdBytes)
+        }
+        AlertDialog(
+            onDismissRequest = { showAlertsDialog = false },
+            title = {
+                Text(
+                    if (alertAccounts.isEmpty()) "All Drives Healthy" else "Account Alerts (${alertAccounts.size})",
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (alertAccounts.isEmpty()) {
+                        Text(
+                            text = "All ${accounts.size} connected Google Drive account(s) have healthy quota and active sign-in.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        alertAccounts.forEach { acc ->
+                            val issue = if (acc.needsReauth) {
+                                "Needs re-consent (tap to reconnect)"
+                            } else {
+                                "Low space: ${com.ksm.cloudpool.core.common.ByteFormat.format(acc.freeBytes)} free"
+                            }
+                            Column {
+                                Text(acc.email, style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = issue,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showAlertsDialog = false
+                    navController.navigate(BackupHealthRoute) { launchSingleTop = true }
+                }) {
+                    Text("Backup Health")
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (alertAccounts.isNotEmpty()) {
+                        TextButton(onClick = {
+                            showAlertsDialog = false
+                            navController.navigate(DrivesRoute) { launchSingleTop = true }
+                        }) {
+                            Text("Manage Drives")
+                        }
+                    }
+                    TextButton(onClick = { showAlertsDialog = false }) {
+                        Text("Close")
+                    }
+                }
+            },
+        )
+    }
+
+    if (showMobileDataPrompt) {
+        AlertDialog(
+            onDismissRequest = { showMobileDataPrompt = false },
+            title = { Text("No Wi-Fi connected") },
+            text = {
+                Text(
+                    "Wi-Fi-only backup is ON, so backup would wait for Wi-Fi. " +
+                        "Do you want to upload on Mobile Data now?",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showMobileDataPrompt = false
+                    viewModel.startPooledBackup(context, overrideWifiOnly = false, replaceExisting = true)
+                }) {
+                    Text("Use Once")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showMobileDataPrompt = false
+                        viewModel.setWifiOnly(context, false)
+                        viewModel.startPooledBackup(context, overrideWifiOnly = false, replaceExisting = true)
+                    }) {
+                        Text("Always Allow")
+                    }
+                    TextButton(onClick = {
+                        showMobileDataPrompt = false
+                        viewModel.startPooledBackup(context, overrideWifiOnly = true)
+                    }) {
+                        Text("Wait Wi-Fi")
+                    }
+                }
+            },
+        )
     }
 
     actionTargetFile?.let { file ->

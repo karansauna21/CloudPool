@@ -61,12 +61,26 @@ class BackupRepositoryImpl(
         folderRuleDao.upsert(BackupFolderRuleEntity.fromDomain(rule))
     }
 
+    override suspend fun upsertFolderRules(rules: List<BackupFolderRule>) {
+        if (rules.isNotEmpty()) {
+            folderRuleDao.upsertAll(rules.map(BackupFolderRuleEntity::fromDomain))
+        }
+    }
+
     override suspend fun deleteFolderRule(folderKey: String) {
         folderRuleDao.deleteByKey(folderKey)
     }
 
     override suspend fun setWifiOnly(enabled: Boolean) {
         preferencesDataStore.setWifiOnly(enabled)
+    }
+
+    override suspend fun setOnlySelectedFolders(enabled: Boolean) {
+        preferencesDataStore.setOnlySelectedFolders(enabled)
+    }
+
+    override suspend fun setSkipVideosOnMobileData(enabled: Boolean) {
+        preferencesDataStore.setSkipVideosOnMobileData(enabled)
     }
 
     override suspend fun setRequireCharging(enabled: Boolean) {

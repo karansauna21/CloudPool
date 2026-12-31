@@ -33,6 +33,8 @@ class SemanticVersionTest {
     fun handlesBuildMetadataAndInvalidStringsSafely() {
         assertFalse(SemanticVersion.isNewer("2.0.0+build.1", "2.0.0+build.2"))
         assertTrue(SemanticVersion.isNewer("2.0.0+build.1", "v2.0.1+build.9"))
+        assertTrue(SemanticVersion.isNewer("3.0.2", "CloudPool-v3.0.3"))
+        assertTrue(SemanticVersion.isNewer("CloudPool-v3.0.2", "v3.0.4"))
         assertNull(SemanticVersion.parse("latest"))
         assertNull(SemanticVersion.parse(""))
         assertFalse(SemanticVersion.isNewer("2.0.0", "nightly"))

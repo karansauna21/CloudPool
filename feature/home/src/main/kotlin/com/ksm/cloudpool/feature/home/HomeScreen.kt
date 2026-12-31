@@ -137,6 +137,7 @@ fun HomeScreen(
     onOpenGlobalSearch: () -> Unit = {},
     onOpenLargeFiles: () -> Unit = {},
     onOpenBackupHealth: () -> Unit = {},
+    onOpenAlertsDialog: () -> Unit = onOpenDrives,
     onPhotoHighlightClick: (HomePhotoHighlight) -> Unit = {},
     onFileClick: (DriveFile) -> Unit,
     modifier: Modifier = Modifier,
@@ -224,7 +225,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    // Compact pool/backup status pill
+                    // Compact pool/backup status pill -> opens Backup screen (live progress / network / start)
                     val pillText = if (backupProgress.isRunning) {
                         "↑ ${backupProgress.uploadedCount}/${backupProgress.totalDiscovered}"
                     } else {
@@ -233,7 +234,7 @@ fun HomeScreen(
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .clickable(onClick = if (backupProgress.isRunning) onOpenBackup else onOpenDrives),
+                            .clickable(onClick = onOpenBackup),
                         shape = RoundedCornerShape(50),
                         color = if (backupProgress.isRunning) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -269,9 +270,9 @@ fun HomeScreen(
                         }
                     }
 
-                    // Alerts bell with red count badge
+                    // Alerts bell with red count badge -> opens Alerts & Health dialog
                     IconButton(
-                        onClick = onOpenDrives,
+                        onClick = onOpenAlertsDialog,
                         modifier = Modifier.size(36.dp),
                     ) {
                         BadgedBox(
