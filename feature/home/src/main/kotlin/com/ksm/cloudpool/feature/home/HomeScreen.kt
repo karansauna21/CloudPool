@@ -3,6 +3,7 @@ package com.ksm.cloudpool.feature.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,12 +38,16 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -76,6 +82,7 @@ import com.ksm.cloudpool.core.common.FileCategory
 import com.ksm.cloudpool.core.common.MimeTypes
 import com.ksm.cloudpool.core.common.RecentFilesFilter
 import com.ksm.cloudpool.core.designsystem.R as DsR
+import com.ksm.cloudpool.core.designsystem.component.CloudPoolLogo
 import com.ksm.cloudpool.core.designsystem.component.EmptyState
 import com.ksm.cloudpool.core.designsystem.component.StorageQuotaBar
 import com.ksm.cloudpool.domain.model.AppCardStyle
@@ -116,6 +123,7 @@ fun HomeScreen(
     photoHighlights: List<HomePhotoHighlight> = emptyList(),
     cardStyle: AppCardStyle = AppCardStyle.GRADIENT_HERO,
     hideInternalRecentFolders: Boolean = true,
+    accountAlertCount: Int = 0,
     isSyncing: Boolean,
     onSyncAll: () -> Unit,
     onOpenDrives: () -> Unit,
@@ -183,9 +191,172 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Option #4: Clean brand top bar with live status pill, alerts bell & avatar stack
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    CloudPoolLogo(size = 32.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "CloudPool",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // Compact pool/backup status pill
+                    val pillText = if (backupProgress.isRunning) {
+                        "↑ ${backupProgress.uploadedCount}/${backupProgress.totalDiscovered}"
+                    } else {
+                        "${summary.accountCount} · ${ByteFormat.format(summary.freeBytes)}"
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = if (backupProgress.isRunning) onOpenBackup else onOpenDrives),
+                        shape = RoundedCornerShape(50),
+                        color = if (backupProgress.isRunning) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            accountAlertCount > 0 -> MaterialTheme.colorScheme.error
+                                            backupProgress.isRunning || isSyncing -> MaterialTheme.colorScheme.primary
+                                            else -> Color(0xFF2E7D32)
+                                        },
+                                    ),
+                            )
+                            Text(
+                                text = pillText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    // Alerts bell with red count badge
+                    IconButton(
+                        onClick = onOpenDrives,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (accountAlertCount > 0) {
+                                    Badge { Text(accountAlertCount.toString()) }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = "Account alerts",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+
+                    // Compact overlapping account avatars (tap to manage/add Drives)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenDrives)
+                            .padding(end = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val previewAccounts = accounts.take(2)
+                        if (previewAccounts.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PersonAdd,
+                                    contentDescription = "Add Drive account",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier.width(if (previewAccounts.size > 1) 46.dp else 30.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                previewAccounts.forEachIndexed { idx, acc ->
+                                    val initial = acc.displayName.firstOrNull()?.uppercaseChar()
+                                        ?: acc.email.firstOrNull()?.uppercaseChar()
+                                        ?: 'G'
+                                    val bg = if (idx == 0) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary
+                                    }
+                                    val fg = if (idx == 0) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondary
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = (idx * 16).dp)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(bg)
+                                            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = initial.toString(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fg,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Unified search bar shortcut (searches all Drives + phone)
         item {
             Surface(

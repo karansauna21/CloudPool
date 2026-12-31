@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Never upload local databases, backup receipts, or PIN/Vault verifiers to cloud backup -->
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Keep account index, PIN hash, and encrypted Vault metadata strictly on the original device -->
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="root" path="." />
+    </device-transfer>
+</data-extraction-rules>

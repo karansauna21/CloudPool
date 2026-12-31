@@ -65,8 +65,8 @@ android {
         applicationId = "com.ksm.cloudpool"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "3.0.0"
+        versionCode = 6
+        versionName = "3.0.3"
 
         buildConfigField("String", "GITHUB_OWNER", "\"${githubOwner.replace("\"", "")}\"")
         buildConfigField("String", "GITHUB_REPO", "\"${githubRepo.replace("\"", "")}\"")
@@ -93,7 +93,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

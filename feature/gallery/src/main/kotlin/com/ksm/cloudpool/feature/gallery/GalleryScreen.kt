@@ -449,10 +449,11 @@ fun GalleryScreen(
                                                 tint = if (item.isBackedUp) Color(0xFF7CF5B8) else Color.White.copy(alpha = 0.85f),
                                                 modifier = Modifier.size(12.dp),
                                             )
-                                            if (item.isBackedUp) {
+                                            val acctEmail = item.driveAccountEmail
+                                            if (!acctEmail.isNullOrBlank()) {
                                                 Spacer(modifier = Modifier.width(3.dp))
                                                 Text(
-                                                    text = item.driveAccountEmail!!.substringBefore("@").take(8),
+                                                    text = acctEmail.substringBefore("@").take(8),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = Color.White,
                                                     maxLines = 1,

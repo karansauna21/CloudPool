@@ -2,6 +2,7 @@ package com.ksm.cloudpool
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -13,7 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ksm.cloudpool.core.designsystem.theme.CloudPoolTheme
@@ -53,17 +54,41 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // In-place locale override: switching English / Punjabi / Hindi updates
-            // every stringResource() immediately with ZERO Activity recreation or blink.
-            val baseContext = LocalContext.current
+            // Update default Locale safely as a side-effect (never during pure composition).
+            LaunchedEffect(themePreferences.languageTag) {
+                val tag = themePreferences.languageTag
+                runCatching {
+                    val target = if (tag.isBlank()) {
+                        Resources.getSystem().configuration.locales.get(0) ?: Locale.getDefault()
+                    } else {
+                        Locale.forLanguageTag(tag)
+                    }
+                    Locale.setDefault(target)
+                }
+            }
+
+            // Keep LocalContext as the REAL MainActivity (prevents ClassCastException /
+            // AndroidRuntimeException crashes inside Compose, Navigation, Dialogs & Biometrics).
+            // Override ONLY LocalResources + LocalConfiguration so every stringResource()
+            // switches instantaneously in-place with ZERO Activity recreation or blink.
             val baseConfig = LocalConfiguration.current
-            val localizedContextAndConfig = remember(themePreferences.languageTag, baseConfig) {
-                buildLocalizedContext(baseContext, baseConfig, themePreferences.languageTag)
+            val baseResources = LocalResources.current
+            val (localizedConfig, localizedResources) = remember(
+                themePreferences.languageTag,
+                baseConfig,
+                baseResources,
+            ) {
+                buildLocalizedResources(
+                    activityContext = this@MainActivity,
+                    baseConfig = baseConfig,
+                    baseResources = baseResources,
+                    languageTag = themePreferences.languageTag,
+                )
             }
 
             CompositionLocalProvider(
-                LocalContext provides localizedContextAndConfig.first,
-                LocalConfiguration provides localizedContextAndConfig.second,
+                LocalConfiguration provides localizedConfig,
+                LocalResources provides localizedResources,
             ) {
                 CloudPoolTheme(
                     themeMode = themePreferences.themeMode,
@@ -94,18 +119,22 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private fun buildLocalizedContext(
-    baseContext: Context,
+private fun buildLocalizedResources(
+    activityContext: Context,
     baseConfig: Configuration,
+    baseResources: Resources,
     languageTag: String,
-): Pair<Context, Configuration> {
-    if (languageTag.isBlank()) return baseContext to baseConfig
-    val locale = Locale.forLanguageTag(languageTag)
-    Locale.setDefault(locale)
-    val newConfig = Configuration(baseConfig).apply {
-        setLocale(locale)
-        setLayoutDirection(locale)
+): Pair<Configuration, Resources> {
+    if (languageTag.isBlank()) return baseConfig to baseResources
+    return runCatching {
+        val locale = Locale.forLanguageTag(languageTag)
+        val newConfig = Configuration(baseConfig).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+        val localizedRes = activityContext.createConfigurationContext(newConfig).resources
+        newConfig to localizedRes
+    }.getOrElse {
+        baseConfig to baseResources
     }
-    val wrapped = baseContext.createConfigurationContext(newConfig)
-    return wrapped to newConfig
 }

@@ -60,21 +60,22 @@ class GoogleDriveAuthClient(
             .authorize(request)
             .await()
 
+        val pendingIntent = result.pendingIntent
+        val accessToken = result.accessToken
         when {
-            result.hasResolution() && result.pendingIntent != null -> {
+            result.hasResolution() && pendingIntent != null -> {
                 GoogleAuthOutcome.NeedsResolution(
-                    pendingIntent = result.pendingIntent!!,
+                    pendingIntent = pendingIntent,
                     account = account,
                 )
             }
 
-            !result.accessToken.isNullOrBlank() -> {
-                val token = result.accessToken!!
+            !accessToken.isNullOrBlank() -> {
                 if (account != null) {
-                    tokenCache.put(account.name, token)
+                    tokenCache.put(account.name, accessToken)
                 }
                 GoogleAuthOutcome.Authorized(
-                    accessToken = token,
+                    accessToken = accessToken,
                     account = account,
                 )
             }
@@ -131,8 +132,8 @@ class GoogleDriveAuthClient(
             val result = Identity.getAuthorizationClient(appContext)
                 .authorize(buildRequest(account))
                 .await()
-            if (!result.hasResolution() && !result.accessToken.isNullOrBlank()) {
-                val token = result.accessToken!!
+            val token = result.accessToken
+            if (!result.hasResolution() && !token.isNullOrBlank()) {
                 tokenCache.put(email, token)
                 token
             } else {

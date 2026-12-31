@@ -680,6 +680,7 @@ fun CloudPoolNavHost(
                     photoHighlights = homePhotoHighlights,
                     cardStyle = themePreferences.cardStyle,
                     hideInternalRecentFolders = themePreferences.hideInternalRecentFolders,
+                    accountAlertCount = accountAlertCount,
                     isSyncing = isSyncing,
                     onSyncAll = { viewModel.syncAllAccounts(context) },
                     onOpenDrives = { navController.navigate(DrivesRoute) { launchSingleTop = true } },
@@ -962,10 +963,12 @@ fun CloudPoolNavHost(
                     accounts = accounts,
                     onBack = { navController.popBackStack() },
                     onEntryClick = { entry ->
+                        val acctEmail = entry.accountEmail
+                        val fileId = entry.fileId
                         when {
-                            entry.isFolder && !entry.accountEmail.isNullOrBlank() && !entry.fileId.isNullOrBlank() -> {
+                            entry.isFolder && !acctEmail.isNullOrBlank() && !fileId.isNullOrBlank() -> {
                                 scope.launch {
-                                    val folder = viewModel.getFile(entry.accountEmail!!, entry.fileId!!)
+                                    val folder = viewModel.getFile(acctEmail, fileId)
                                     if (folder != null) {
                                         viewModel.openFolder(folder)
                                         navController.navigate(FilesRoute) { launchSingleTop = true }
@@ -979,13 +982,13 @@ fun CloudPoolNavHost(
                                         mimeType = entry.mimeType,
                                         isLocal = true,
                                         localUri = entry.localUri,
-                                        accountEmail = entry.accountEmail,
+                                        accountEmail = acctEmail,
                                     ),
                                 )
                             }
-                            !entry.accountEmail.isNullOrBlank() && !entry.fileId.isNullOrBlank() -> {
+                            !acctEmail.isNullOrBlank() && !fileId.isNullOrBlank() -> {
                                 scope.launch {
-                                    val file = viewModel.getFile(entry.accountEmail!!, entry.fileId!!)
+                                    val file = viewModel.getFile(acctEmail, fileId)
                                     if (file != null) openDriveFile(file)
                                 }
                             }

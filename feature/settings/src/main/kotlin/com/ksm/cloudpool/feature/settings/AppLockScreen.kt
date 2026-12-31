@@ -139,10 +139,10 @@ fun AppLockScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (!errorText.isNullOrBlank()) {
+                errorText?.takeIf { it.isNotBlank() }?.let { err ->
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = errorText!!,
+                        text = err,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,

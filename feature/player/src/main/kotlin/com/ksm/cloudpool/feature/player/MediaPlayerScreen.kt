@@ -370,7 +370,8 @@ private fun TextCodeViewer(
         }
 
         else -> {
-            val lines = remember(content) { content!!.lines() }
+            val loadedContent = content.orEmpty()
+            val lines = remember(loadedContent) { loadedContent.lines() }
             val vScroll = rememberScrollState()
             val hScroll = rememberScrollState()
             val baseModifier = if (softWrap) {

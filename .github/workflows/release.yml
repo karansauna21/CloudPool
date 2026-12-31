@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g., 3.0.0)'
+        description: 'Release version without leading v (e.g., 3.0.3)'
         required: false
-        default: '3.0.0'
+        default: '3.0.3'
         type: string
       build_debug:
         description: 'Also build a debug APK artifact'
@@ -55,7 +55,7 @@ jobs:
             TAG_NAME="${RAW_TAG}"
             IS_TAG="true"
           else
-            VERSION="${{ inputs.version || '3.0.0' }}"
+            VERSION="${{ inputs.version || '3.0.3' }}"
             TAG_NAME="v${VERSION}"
             IS_TAG="false"
           fi

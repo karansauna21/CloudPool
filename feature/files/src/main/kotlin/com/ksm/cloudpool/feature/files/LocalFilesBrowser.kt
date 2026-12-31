@@ -355,7 +355,7 @@ fun LocalFilesBrowser(
             }
         }
 
-        if (!statusMessage.isNullOrBlank()) {
+        statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -364,7 +364,7 @@ fun LocalFilesBrowser(
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
-                    text = statusMessage!!,
+                    text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

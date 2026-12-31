@@ -1155,43 +1155,89 @@ class MainViewModel(
                 return@launch
             }
 
-            // Stream directly Drive -> Drive via in-memory pipe (zero temp file on phone storage).
-            val uploadResult = withContext(Dispatchers.IO) {
+            // Stream directly Drive -> Drive via bounded in-memory pipe (zero temp file on disk).
+            // Never trash the source copy unless BOTH download & upload succeed with verified byte size.
+            val (downloadResult, uploadResult) = withContext(Dispatchers.IO) {
                 val pipeIn = java.io.PipedInputStream(64 * 1024)
                 val pipeOut = java.io.PipedOutputStream(pipeIn)
+                val dlDeferred = kotlinx.coroutines.CompletableDeferred<AppResult<Long>>()
+
                 val dlJob = launch(Dispatchers.IO) {
-                    runCatching {
+                    val res = try {
                         container.fileRepository.downloadFile(
                             accessToken = srcToken,
                             file = file,
                             openOutputStream = { pipeOut },
                         )
-                    }.also {
+                    } catch (e: Exception) {
+                        AppResult.Error(e.localizedMessage ?: "Download stream interrupted.")
+                    } finally {
+                        runCatching { pipeOut.flush() }
                         runCatching { pipeOut.close() }
                     }
+                    dlDeferred.complete(res)
                 }
-                val upRes = container.fileRepository.uploadFile(
-                    accountEmail = target.email,
-                    accessToken = dstToken,
-                    name = file.name,
-                    mimeType = file.mimeType,
-                    parentId = target.rootFolderId,
-                    sizeBytes = file.sizeBytes,
-                    openInputStream = { pipeIn },
-                )
-                dlJob.join()
-                runCatching { pipeIn.close() }
-                upRes
+
+                val upRes = try {
+                    container.fileRepository.uploadFile(
+                        accountEmail = target.email,
+                        accessToken = dstToken,
+                        name = file.name,
+                        mimeType = file.mimeType,
+                        parentId = target.rootFolderId,
+                        sizeBytes = file.sizeBytes,
+                        openInputStream = { pipeIn },
+                    )
+                } catch (e: Exception) {
+                    AppResult.Error(e.localizedMessage ?: "Upload stream failed.")
+                } finally {
+                    // Closing pipeIn immediately unblocks dlJob if upload exits early (prevents deadlock).
+                    runCatching { pipeIn.close() }
+                }
+
+                if (upRes is AppResult.Error && dlJob.isActive) {
+                    dlJob.cancel()
+                }
+                val dlRes = if (dlDeferred.isCompleted) {
+                    dlDeferred.await()
+                } else {
+                    dlJob.join()
+                    if (dlDeferred.isCompleted) dlDeferred.await()
+                    else AppResult.Error("Download stream cancelled.")
+                }
+                dlRes to upRes
             }
 
-            when (uploadResult) {
-                is AppResult.Success -> {
-                    // Only trash the source copy after verified upload on target Drive.
-                    container.fileRepository.trashFile(file.accountEmail, srcToken, file.id)
-                    _rebalanceStatusMessage.value = "Moved \"${file.name}\" to ${target.email} (old copy moved to Trash)."
+            when {
+                downloadResult is AppResult.Error -> {
+                    // Source stays untouched; clean up any partial copy written to destination Drive.
+                    if (uploadResult is AppResult.Success) {
+                        container.fileRepository.trashFile(target.email, dstToken, uploadResult.data.id)
+                    }
+                    _rebalanceStatusMessage.value =
+                        "Move aborted (original kept safe): ${downloadResult.message}"
                 }
-                is AppResult.Error -> {
-                    _rebalanceStatusMessage.value = "Move failed: ${uploadResult.message}"
+
+                uploadResult is AppResult.Error -> {
+                    _rebalanceStatusMessage.value =
+                        "Move failed (original kept safe): ${uploadResult.message}"
+                }
+
+                downloadResult is AppResult.Success && uploadResult is AppResult.Success -> {
+                    val expectedSize = file.sizeBytes
+                    val dlBytes = downloadResult.data
+                    val uploadedBytes = uploadResult.data.sizeBytes
+                    val sizeVerified = expectedSize <= 0L ||
+                        (dlBytes == expectedSize && (uploadedBytes <= 0L || uploadedBytes == expectedSize))
+                    if (sizeVerified) {
+                        container.fileRepository.trashFile(file.accountEmail, srcToken, file.id)
+                        _rebalanceStatusMessage.value =
+                            "Moved \"${file.name}\" to ${target.email} (verified, old copy moved to Trash)."
+                    } else {
+                        container.fileRepository.trashFile(target.email, dstToken, uploadResult.data.id)
+                        _rebalanceStatusMessage.value =
+                            "Move aborted due to size mismatch (original kept safe)."
+                    }
                 }
             }
             _isRebalancing.value = false

@@ -2,6 +2,30 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [3.0.3] - 2026-12-31
+
+### Added
+- **Home Brand Top Bar & Quick Status Pill:** Added a compact header on Home with the `CloudPool` logo, live pool/backup status pill (e.g., `3 · 15.0 TB` or live upload count with color-coded health dot), alerts bell icon with badge count, and overlapping account avatar stack linking straight to Drives.
+
+---
+
+## [3.0.2] - 2026-12-31
+
+### Fixed
+- **Crash on Language Selection:** Fixed a crash caused by replacing `LocalContext` with a non-Activity `ContextImpl` from `createConfigurationContext()`. Now overrides only Compose 1.10's `LocalResources` + `LocalConfiguration` while keeping `LocalContext` as the real `MainActivity`, preserving zero-blink instant language switching (`en` / `pa` / `hi`) with full stability for Navigation, Dialogs, ActivityResult, and Biometrics.
+
+---
+
+## [3.0.1] - 2026-12-31
+
+### Security & Reliability
+- **Drive Rebalancer Data-Loss & Deadlock Fix:** `rebalanceFileToAccount` now tracks download `AppResult<Long>` via `CompletableDeferred`, closes both ends of the in-memory pipe immediately on exit/failure to prevent deadlocks, cancels the download job on early upload errors, and verifies exact byte size before trashing the source file (auto-trashing any partial copy on destination Drive instead of touching the original).
+- **Backup & Transport Hardening:** Disabled Android cloud backup & device transfer (`android:allowBackup="false"`, `android:fullBackupContent="false"`, `data_extraction_rules.xml`) so local DB, backup receipts, PIN hash, and Vault verifier stay strictly on-device, and explicitly blocked cleartext HTTP (`android:usesCleartextTraffic="false"`).
+- **Null-Safety Cleanup:** Removed all 12 `!!` non-null assertions across production Kotlin code (`GoogleDriveAuthClient`, `DriveFileRepositoryImpl`, `CloudPoolNavHost`, `GalleryScreen`, `LocalFilesBrowser`, `MediaPlayerScreen`, `SettingsScreen`, `AppLockScreen`, `VaultScreen`).
+- **R8 Shrinking & Obfuscation:** Enabled `isMinifyEnabled = true` and `isShrinkResources = true` for release builds with explicit ProGuard rules for Room, Kotlinx Serialization, Navigation Compose, Play Services Auth, OkHttp, Biometric, Glance, WorkManager, and Media3.
+
+---
+
 ## [3.0.0] - 2026-12-31
 
 ### Fixed

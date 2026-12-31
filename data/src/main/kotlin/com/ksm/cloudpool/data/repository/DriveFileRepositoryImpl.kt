@@ -259,9 +259,9 @@ class DriveFileRepositoryImpl(
         accessToken: String,
         fileId: String,
     ): AppResult<String> {
-        val existing = fileDao.getById(accountEmail, fileId)
-        if (!existing?.webViewLink.isNullOrBlank()) {
-            return AppResult.Success(existing!!.webViewLink!!)
+        val existingLink = fileDao.getById(accountEmail, fileId)?.webViewLink
+        if (!existingLink.isNullOrBlank()) {
+            return AppResult.Success(existingLink)
         }
         return when (val res = driveApiClient.getFileMetadata(accessToken, fileId)) {
             is AppResult.Success -> {
