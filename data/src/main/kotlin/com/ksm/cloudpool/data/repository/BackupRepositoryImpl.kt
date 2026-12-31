@@ -99,4 +99,8 @@ class BackupRepositoryImpl(
     override suspend fun clearReceiptsForAccount(accountEmail: String) {
         receiptDao.deleteForAccount(accountEmail)
     }
+
+    override suspend fun deleteReceipt(md5Hash: String, sizeBytes: Long) {
+        receiptDao.deleteByHashAndSize(md5Hash, sizeBytes)
+    }
 }

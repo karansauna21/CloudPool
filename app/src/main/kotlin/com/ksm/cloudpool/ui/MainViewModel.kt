@@ -11,6 +11,8 @@ import androidx.work.WorkInfo
 import coil3.SingletonImageLoader
 import com.ksm.cloudpool.BuildConfig
 import com.ksm.cloudpool.core.common.AppResult
+import com.ksm.cloudpool.core.common.BreadcrumbNode
+import com.ksm.cloudpool.core.common.BreadcrumbStack
 import com.ksm.cloudpool.core.common.MimeTypes
 import com.ksm.cloudpool.core.common.PinSecurity
 import com.ksm.cloudpool.core.common.UpdateCheckThrottle
@@ -22,8 +24,12 @@ import com.ksm.cloudpool.data.worker.DriveSyncScheduler
 import com.ksm.cloudpool.data.worker.PooledBackupWorker
 import com.ksm.cloudpool.data.worker.TransferScheduler
 import com.ksm.cloudpool.di.AppContainer
+import com.ksm.cloudpool.domain.backup.BackupHealthEvaluator
+import com.ksm.cloudpool.domain.backup.BackupHealthReport
 import com.ksm.cloudpool.domain.backup.FreeUpEligibility
 import com.ksm.cloudpool.domain.model.AlertPreferences
+import com.ksm.cloudpool.domain.model.AppCardStyle
+import com.ksm.cloudpool.domain.model.AppColorPalette
 import com.ksm.cloudpool.domain.model.AppLockPreferences
 import com.ksm.cloudpool.domain.model.AppThemeMode
 import com.ksm.cloudpool.domain.model.AppUpdateInfo
@@ -49,10 +55,14 @@ import com.ksm.cloudpool.domain.model.TransferStatus
 import com.ksm.cloudpool.domain.model.UpdateCheckResult
 import com.ksm.cloudpool.domain.model.UpdatePreferences
 import com.ksm.cloudpool.domain.model.VaultItem
+import com.ksm.cloudpool.domain.rebalance.DriveRebalancerPlanner
+import com.ksm.cloudpool.domain.rebalance.RebalanceSuggestion
+import com.ksm.cloudpool.domain.search.UnifiedSearchEntry
 import com.ksm.cloudpool.feature.backup.CleanerTab
 import com.ksm.cloudpool.feature.files.FilesViewMode
 import com.ksm.cloudpool.feature.files.FolderBreadcrumb
 import com.ksm.cloudpool.feature.gallery.GalleryMediaItem
+import com.ksm.cloudpool.feature.home.HomePhotoHighlight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -237,6 +247,41 @@ class MainViewModel(
     private val _updateStatusMessage = MutableStateFlow<String?>(null)
     val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
 
+    // ---- Large Files Rebalancer & Backup Health State ----
+    private val _isRebalancing = MutableStateFlow(false)
+    val isRebalancing: StateFlow<Boolean> = _isRebalancing.asStateFlow()
+
+    private val _rebalanceStatusMessage = MutableStateFlow<String?>(null)
+    val rebalanceStatusMessage: StateFlow<String?> = _rebalanceStatusMessage.asStateFlow()
+
+    private val _backupHealthReport = MutableStateFlow<BackupHealthReport?>(null)
+    val backupHealthReport: StateFlow<BackupHealthReport?> = _backupHealthReport.asStateFlow()
+
+    private val _isCheckingHealth = MutableStateFlow(false)
+    val isCheckingHealth: StateFlow<Boolean> = _isCheckingHealth.asStateFlow()
+
+    private val _healthStatusMessage = MutableStateFlow<String?>(null)
+    val healthStatusMessage: StateFlow<String?> = _healthStatusMessage.asStateFlow()
+
+    val allDriveFiles: StateFlow<List<DriveFile>> =
+        container.fileRepository.observeAllFiles()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val largeFileSuggestions: StateFlow<List<RebalanceSuggestion>> = combine(
+        allDriveFiles,
+        accounts,
+    ) { files, accts ->
+        DriveRebalancerPlanner.buildSuggestions(files = files, accounts = accts, limit = 60)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     private var lastBackgroundedAtMillis: Long = 0L
 
     val secureScreenActive: StateFlow<Boolean> = combine(
@@ -313,12 +358,79 @@ class MainViewModel(
     val settingsStatusMessage: StateFlow<String?> = _settingsStatusMessage.asStateFlow()
 
     val recentFiles: StateFlow<List<DriveFile>> =
-        container.fileRepository.observeRecentFiles(limit = 20)
+        container.fileRepository.observeRecentFiles(limit = 40)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptyList(),
             )
+
+    val homePhotoHighlights: StateFlow<List<HomePhotoHighlight>> = galleryItems
+        .map { items ->
+            items
+                .filter { !it.localUri.isNullOrBlank() }
+                .take(25)
+                .map { item ->
+                    HomePhotoHighlight(
+                        key = item.key,
+                        title = item.displayName,
+                        model = item.localUri,
+                        isVideo = item.isVideo,
+                        isBackedUp = !item.driveFileId.isNullOrBlank(),
+                        modifiedTimeMillis = item.modifiedTimeMillis,
+                        driveAccountEmail = item.driveAccountEmail,
+                        driveFileId = item.driveFileId,
+                        localUri = item.localUri,
+                        mimeType = item.mimeType,
+                    )
+                }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val unifiedSearchEntries: StateFlow<List<UnifiedSearchEntry>> = combine(
+        allDriveFiles,
+        galleryItems,
+    ) { driveFiles, media ->
+        val out = ArrayList<UnifiedSearchEntry>(driveFiles.size + media.size)
+        for (f in driveFiles) {
+            out += UnifiedSearchEntry(
+                key = "drive_${f.accountEmail}_${f.id}",
+                name = f.name,
+                mimeType = f.mimeType,
+                sizeBytes = f.sizeBytes,
+                modifiedTimeMillis = f.modifiedTimeMillis,
+                isLocal = false,
+                isFolder = f.isFolder,
+                accountEmail = f.accountEmail,
+                fileId = f.id,
+                localUri = null,
+            )
+        }
+        for (m in media) {
+            if (m.localUri.isNullOrBlank()) continue
+            out += UnifiedSearchEntry(
+                key = "local_${m.key}",
+                name = m.displayName,
+                mimeType = m.mimeType,
+                sizeBytes = m.sizeBytes,
+                modifiedTimeMillis = m.modifiedTimeMillis,
+                isLocal = true,
+                isFolder = false,
+                accountEmail = m.driveAccountEmail,
+                fileId = m.driveFileId,
+                localUri = m.localUri,
+            )
+        }
+        out
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
 
     private val _filesViewMode = MutableStateFlow(FilesViewMode.BROWSE)
     val filesViewMode: StateFlow<FilesViewMode> = _filesViewMode.asStateFlow()
@@ -420,9 +532,18 @@ class MainViewModel(
                 hasConnectedAccount = initialAccounts.isNotEmpty(),
             )
         }
+        var lastAccountEmail: String? = null
         viewModelScope.launch {
             activeAccount.collect { active ->
-                resetBreadcrumbsFor(active)
+                val email = active?.email
+                val expectedRootId = active?.rootFolderId ?: "root"
+                val alreadyMatchesRoot = _breadcrumbs.value.firstOrNull()?.id == expectedRootId
+                if (email != lastAccountEmail || (!alreadyMatchesRoot && _breadcrumbs.value.isEmpty())) {
+                    lastAccountEmail = email
+                    if (!alreadyMatchesRoot) {
+                        resetBreadcrumbsFor(active)
+                    }
+                }
             }
         }
     }
@@ -464,37 +585,55 @@ class MainViewModel(
         if (_filesViewMode.value != FilesViewMode.BROWSE) {
             _filesViewMode.value = FilesViewMode.BROWSE
         }
+        if (_searchQuery.value.isNotBlank()) {
+            _searchQuery.value = ""
+        }
         viewModelScope.launch {
             val currentActive = activeAccount.value
-            if (currentActive?.email != folder.accountEmail) {
+            val switched = currentActive?.email != folder.accountEmail
+            if (switched) {
                 container.accountRepository.setActiveAccount(folder.accountEmail)
-                val targetAccount = accounts.value.firstOrNull { it.email == folder.accountEmail }
-                val rootId = targetAccount?.rootFolderId ?: "root"
-                _breadcrumbs.value = listOf(
-                    FolderBreadcrumb(rootId, folder.accountEmail.substringBefore("@")),
-                    FolderBreadcrumb(folder.id, folder.name),
-                )
-            } else {
-                val existing = _breadcrumbs.value
-                if (existing.lastOrNull()?.id != folder.id) {
-                    _breadcrumbs.value = existing + FolderBreadcrumb(folder.id, folder.name)
-                }
             }
+            val targetAccount = accounts.value.firstOrNull { it.email == folder.accountEmail }
+            val rootId = targetAccount?.rootFolderId ?: "root"
+            val rootNode = BreadcrumbNode(rootId, folder.accountEmail.substringBefore("@"))
+
+            // Reconstruct ancestor chain from Room index when jumping from Home / Search / All.
+            val ancestorChain = mutableListOf<BreadcrumbNode>()
+            var parentId = folder.parentId
+            var guard = 0
+            while (!parentId.isNullOrBlank() && parentId != rootId && guard < 12) {
+                val parent = container.fileRepository.getFileById(folder.accountEmail, parentId) ?: break
+                ancestorChain.add(0, BreadcrumbNode(parent.id, parent.name))
+                parentId = parent.parentId
+                guard++
+            }
+
+            val currentNodes = _breadcrumbs.value.map { BreadcrumbNode(it.id, it.name) }
+            val updated = BreadcrumbStack.pushFolder(
+                current = currentNodes,
+                rootNode = rootNode,
+                targetFolder = BreadcrumbNode(folder.id, folder.name),
+                switchedAccount = switched,
+                ancestorChain = ancestorChain,
+            )
+            _breadcrumbs.value = updated.map { FolderBreadcrumb(it.id, it.name) }
         }
     }
 
     fun navigateToBreadcrumb(index: Int) {
-        val current = _breadcrumbs.value
-        if (index in current.indices) {
-            _breadcrumbs.value = current.subList(0, index + 1)
-        }
+        val updated = BreadcrumbStack.jumpTo(
+            _breadcrumbs.value.map { BreadcrumbNode(it.id, it.name) },
+            index,
+        )
+        _breadcrumbs.value = updated.map { FolderBreadcrumb(it.id, it.name) }
     }
 
     fun navigateUpFolder() {
-        val current = _breadcrumbs.value
-        if (current.size > 1) {
-            _breadcrumbs.value = current.dropLast(1)
-        }
+        val (updated, _) = BreadcrumbStack.popOne(
+            _breadcrumbs.value.map { BreadcrumbNode(it.id, it.name) },
+        )
+        _breadcrumbs.value = updated.map { FolderBreadcrumb(it.id, it.name) }
     }
 
     fun switchActiveAccount(account: DriveAccount) {
@@ -933,6 +1072,129 @@ class MainViewModel(
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch {
             container.preferencesRepository.setDynamicColor(enabled)
+        }
+    }
+
+    fun setColorPalette(palette: AppColorPalette) {
+        viewModelScope.launch {
+            container.preferencesRepository.setColorPalette(palette)
+        }
+    }
+
+    fun setCardStyle(style: AppCardStyle) {
+        viewModelScope.launch {
+            container.preferencesRepository.setCardStyle(style)
+        }
+    }
+
+    fun setLanguageTag(tag: String) {
+        viewModelScope.launch {
+            container.preferencesRepository.setLanguageTag(tag)
+        }
+    }
+
+    fun setHideInternalRecentFolders(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesRepository.setHideInternalRecentFolders(enabled)
+        }
+    }
+
+    fun runBackupHealthCheck() {
+        if (_isCheckingHealth.value) return
+        viewModelScope.launch {
+            _isCheckingHealth.value = true
+            _healthStatusMessage.value = null
+            val receipts = withContext(Dispatchers.IO) {
+                container.backupRepository.getAllVerifiedReceipts()
+            }
+            val liveKeys = allDriveFiles.value
+                .filter { !it.isTrashed }
+                .map { "${it.accountEmail.lowercase()}_${it.id}" }
+                .toSet()
+            val syncedEmails = accounts.value.map { it.email }.toSet()
+            val report = withContext(Dispatchers.Default) {
+                BackupHealthEvaluator.evaluate(
+                    receipts = receipts,
+                    liveDriveFileKeys = liveKeys,
+                    syncedAccountEmails = syncedEmails,
+                )
+            }
+            _backupHealthReport.value = report
+            _isCheckingHealth.value = false
+            _healthStatusMessage.value = if (report.issueCount == 0) {
+                "All ${report.healthyCount} backed-up files look healthy."
+            } else {
+                "Found ${report.missingReceipts.size} missing file(s) on synced Drives."
+            }
+        }
+    }
+
+    fun clearStaleReceiptsAndRebackup(context: Context, missing: List<BackupReceipt>) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                missing.forEach { r ->
+                    container.backupRepository.deleteReceipt(r.md5Hash, r.sizeBytes)
+                }
+            }
+            _healthStatusMessage.value = "Cleared ${missing.size} stale receipt(s). Starting backup…"
+            startPooledBackup(context)
+            runBackupHealthCheck()
+        }
+    }
+
+    fun rebalanceFileToAccount(file: DriveFile, target: DriveAccount) {
+        if (_isRebalancing.value) return
+        viewModelScope.launch {
+            _isRebalancing.value = true
+            _rebalanceStatusMessage.value = "Streaming \"${file.name}\" → ${target.email}…"
+            val srcToken = requireToken(file.accountEmail)
+            val dstToken = requireToken(target.email)
+            if (srcToken.isNullOrBlank() || dstToken.isNullOrBlank()) {
+                _rebalanceStatusMessage.value = "Re-authorize both Drives first."
+                _isRebalancing.value = false
+                return@launch
+            }
+
+            // Stream directly Drive -> Drive via in-memory pipe (zero temp file on phone storage).
+            val uploadResult = withContext(Dispatchers.IO) {
+                val pipeIn = java.io.PipedInputStream(64 * 1024)
+                val pipeOut = java.io.PipedOutputStream(pipeIn)
+                val dlJob = launch(Dispatchers.IO) {
+                    runCatching {
+                        container.fileRepository.downloadFile(
+                            accessToken = srcToken,
+                            file = file,
+                            openOutputStream = { pipeOut },
+                        )
+                    }.also {
+                        runCatching { pipeOut.close() }
+                    }
+                }
+                val upRes = container.fileRepository.uploadFile(
+                    accountEmail = target.email,
+                    accessToken = dstToken,
+                    name = file.name,
+                    mimeType = file.mimeType,
+                    parentId = target.rootFolderId,
+                    sizeBytes = file.sizeBytes,
+                    openInputStream = { pipeIn },
+                )
+                dlJob.join()
+                runCatching { pipeIn.close() }
+                upRes
+            }
+
+            when (uploadResult) {
+                is AppResult.Success -> {
+                    // Only trash the source copy after verified upload on target Drive.
+                    container.fileRepository.trashFile(file.accountEmail, srcToken, file.id)
+                    _rebalanceStatusMessage.value = "Moved \"${file.name}\" to ${target.email} (old copy moved to Trash)."
+                }
+                is AppResult.Error -> {
+                    _rebalanceStatusMessage.value = "Move failed: ${uploadResult.message}"
+                }
+            }
+            _isRebalancing.value = false
         }
     }
 

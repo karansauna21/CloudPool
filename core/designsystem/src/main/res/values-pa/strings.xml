@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home -->
+    <string name="home_pooled_storage">ਸਾਂਝੀ ਸਟੋਰੇਜ</string>
+    <string name="home_free_suffix">ਖਾਲੀ</string>
+    <string name="home_used_suffix">ਵਰਤੀ</string>
+    <string name="home_total_suffix">ਕੁੱਲ</string>
+    <string name="home_drives_count">%1$d ਡਰਾਈਵਾਂ</string>
+    <string name="home_files_indexed">%1$d ਫਾਈਲਾਂ ਇੰਡੈਕਸ</string>
+    <string name="home_search_hint">ਸਾਰੀਆਂ ਡਰਾਈਵਾਂ ਅਤੇ ਫੋਨ ਵਿੱਚ ਖੋਜੋ…</string>
+    <string name="home_phone_backup">ਫੋਨ ਬੈਕਅੱਪ</string>
+    <string name="home_transfers">ਟ੍ਰਾਂਸਫਰ</string>
+    <string name="home_queue_idle">ਕੋਈ ਕਤਾਰ ਨਹੀਂ</string>
+    <string name="home_quick_actions">ਤੇਜ਼ ਟੂਲ</string>
+    <string name="home_recent_photos">ਤਾਜ਼ੀਆਂ ਫੋਟੋਆਂ</string>
+    <string name="home_see_all">ਸਭ ਵੇਖੋ</string>
+    <string name="home_memory_title">ਇਸ ਮਹੀਨੇ ਦੀਆਂ ਯਾਦਾਂ</string>
+    <string name="home_memory_subtitle">%1$d ਯਾਦਾਂ ਤੁਹਾਡੇ ਖਾਤਿਆਂ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਹਨ</string>
+    <string name="home_recent_files">ਤਾਜ਼ੀਆਂ ਫਾਈਲਾਂ</string>
+    <string name="home_no_recent_files">ਹਜੇ ਕੋਈ ਤਾਜ਼ੀ ਫਾਈਲ ਨਹੀਂ</string>
+    <string name="home_no_recent_subtitle">ਫਾਈਲਾਂ ਵੇਖਣ ਲਈ ਡਰਾਈਵਾਂ ਸਿੰਕ ਕਰੋ ਜਾਂ ਬੈਕਅੱਪ ਚਲਾਓ।</string>
+    <string name="home_tool_free_space">ਥਾਂ ਖਾਲੀ</string>
+    <string name="home_tool_cleaner">ਕਲੀਨਰ</string>
+    <string name="home_tool_vault">ਵਾਲਟ</string>
+    <string name="home_tool_large_files">ਵੱਡੀਆਂ ਫਾਈਲਾਂ</string>
+    <string name="home_tool_health">ਹੈਲਥ ਚੈੱਕ</string>
+
+    <!-- Settings Hub & Sub-pages -->
+    <string name="settings_title">ਸੈਟਿੰਗਾਂ</string>
+    <string name="settings_cat_appearance">ਦਿੱਖ ਅਤੇ ਭਾਸ਼ਾ</string>
+    <string name="settings_cat_appearance_sub">ਥੀਮ, ਰੰਗ ਪੈਲੇਟ, ਕਾਰਡ ਸਟਾਈਲ ਅਤੇ ਭਾਸ਼ਾ</string>
+    <string name="settings_cat_backup">ਬੈਕਅੱਪ ਅਤੇ ਸਟੋਰੇਜ</string>
+    <string name="settings_cat_backup_sub">Wi-Fi, ਆਟੋ-ਬੈਕਅੱਪ ਸ਼ਡਿਊਲ ਅਤੇ ਫੋਲਡਰ</string>
+    <string name="settings_cat_accounts">ਖਾਤੇ ਅਤੇ ਅਲਰਟ</string>
+    <string name="settings_cat_accounts_sub">ਜੁੜੀਆਂ ਡਰਾਈਵਾਂ, ਸਪੇਸ ਅਲਰਟ ਅਤੇ ਸਿੰਕ</string>
+    <string name="settings_cat_security">ਪ੍ਰਾਈਵੇਸੀ ਅਤੇ ਸੁਰੱਖਿਆ</string>
+    <string name="settings_cat_security_sub">ਐਪ ਲਾਕ (ਬਾਇਓਮੈਟ੍ਰਿਕ/PIN) ਅਤੇ ਐਨਕ੍ਰਿਪਟਡ ਵਾਲਟ</string>
+    <string name="settings_cat_maintenance">ਮੈਂਟੇਨੈਂਸ ਅਤੇ ਕੈਸ਼</string>
+    <string name="settings_cat_maintenance_sub">ਕੈਸ਼ ਸਾਫ਼ ਕਰੋ, ਹੋਮ ਫਿਲਟਰ ਅਤੇ ਪ੍ਰਾਈਵੇਸੀ</string>
+    <string name="settings_cat_updates">ਅੱਪਡੇਟ ਅਤੇ ਬਾਰੇ</string>
+    <string name="settings_cat_updates_sub">GitHub ਅੱਪਡੇਟ ਚੈੱਕ ਅਤੇ ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ</string>
+
+    <string name="settings_theme_mode">ਥੀਮ ਮੋਡ</string>
+    <string name="settings_color_palette">ਰੰਗ ਪੈਲੇਟ</string>
+    <string name="settings_card_style">ਕਾਰਡ ਸਟਾਈਲ</string>
+    <string name="settings_dynamic_color">ਡਾਇਨਾਮਿਕ ਰੰਗ</string>
+    <string name="settings_language">ਭਾਸ਼ਾ</string>
+    <string name="settings_hide_internal_recent">ਹੋਮ ’ਤੇ ਅੰਦਰੂਨੀ ਫੋਲਡਰ ਲੁਕਾਓ</string>
+    <string name="settings_hide_internal_recent_sub">datastore, mediastore, db ਅਤੇ ਡਾਟ-ਫੋਲਡਰ ਹੋਮ ਤੋਂ ਛੁਪਾਓ</string>
+</resources>

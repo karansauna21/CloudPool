@@ -57,6 +57,8 @@ Managing files across multiple free **15 GB** Google Drive accounts is frustrati
 | **🔒 App Lock & Encrypted Vault** | Biometric + PBKDF2 PIN lock (`FLAG_SECURE`) and streaming client-side **AES-256-GCM** encrypted Vault under `CloudPool Backup/Vault/` with instant temp wipe. |
 | **🗓️ Timeline, i18n & Glance Widget** | Month/Year Gallery timeline + smart filter chips, **English / ਪੰਜਾਬੀ / हिन्दी** localization, and Material 3 Home Screen storage widget with quick **Backup Now**. |
 | **🔔 Account Health & GitHub Updater** | Low-quota & re-auth alerts with Drives badge, plus a zero-tracking **GitHub Releases in-app updater** with SHA-256 checksum preview and `DownloadManager` support. |
+| **🔎 Global Search, Rebalancer & Health Check** | Search across all Drives + phone, find biggest files with 1-tap Drive-to-Drive rebalance streaming, and verify backup receipts against live Drive indexes. |
+| **🏛️ Ancient & Warm Theme Palettes** | 6 curated palettes (**Royal Amber**, **Terracotta Clay**, **Temple Jade**, **Lapis & Parchment**, **Rosewood Sepia**, **Classic**), 3 card styles, 6-category Settings hub, and zero-blink instant language switching. |
 
 ---
 
@@ -82,13 +84,13 @@ flowchart LR
 ## 📥 Download & Install
 
 1. Go to **[GitHub Releases](https://github.com/karansauna21/CloudPool/releases/latest)**.
-2. Download **`CloudPool-v2.0.0.apk`** (and optional `.sha256` checksum to verify integrity).
+2. Download **`CloudPool-v3.0.0.apk`** (and optional `.sha256` checksum to verify integrity).
 3. Install the APK on Android **8.0 (API 26)** or newer.
 4. *(If building your own signed APK, follow [SETUP_DRIVE.md](SETUP_DRIVE.md) to register your keystore's SHA-1 in Google Cloud Console.)*
 
 > **Verify APK checksum (optional):**
 > ```bash
-> sha256sum -c CloudPool-v2.0.0.apk.sha256
+> sha256sum -c CloudPool-v3.0.0.apk.sha256
 > ```
 
 ---

@@ -1,6 +1,7 @@
 package com.ksm.cloudpool.feature.files
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -140,6 +141,18 @@ fun FilesScreen(
     var copyTarget by remember { mutableStateOf<DriveFile?>(null) }
     var deleteTarget by remember { mutableStateOf<DriveFile?>(null) }
     var detailsTarget by remember { mutableStateOf<DriveFile?>(null) }
+
+    // 1-step folder back on system Back button / gesture:
+    // Priority: clear search -> step up 1 folder -> switch back to Drive tab -> allow exit to Home.
+    BackHandler(
+        enabled = sourceTab == FilesSourceTab.DRIVE && (searchQuery.isNotBlank() || breadcrumbs.size > 1),
+    ) {
+        when {
+            searchQuery.isNotBlank() -> onSearchQueryChange("")
+            viewMode != FilesViewMode.BROWSE -> onViewModeChange(FilesViewMode.BROWSE)
+            breadcrumbs.size > 1 -> onNavigateUp()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {

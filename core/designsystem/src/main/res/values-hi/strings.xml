@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home -->
+    <string name="home_pooled_storage">संयुक्त स्टोरेज</string>
+    <string name="home_free_suffix">खाली</string>
+    <string name="home_used_suffix">उपयोग</string>
+    <string name="home_total_suffix">कुल</string>
+    <string name="home_drives_count">%1$d ड्राइव</string>
+    <string name="home_files_indexed">%1$d फ़ाइलें इंडेक्स</string>
+    <string name="home_search_hint">सभी ड्राइव और फ़ोन में खोजें…</string>
+    <string name="home_phone_backup">फ़ोन बैकअप</string>
+    <string name="home_transfers">ट्रांसफ़र</string>
+    <string name="home_queue_idle">कतार खाली</string>
+    <string name="home_quick_actions">त्वरित टूल</string>
+    <string name="home_recent_photos">हाल की फ़ोटो</string>
+    <string name="home_see_all">सभी देखें</string>
+    <string name="home_memory_title">इस महीने की यादें</string>
+    <string name="home_memory_subtitle">%1$d यादें आपके खातों में सुरक्षित हैं</string>
+    <string name="home_recent_files">हाल की फ़ाइलें</string>
+    <string name="home_no_recent_files">अभी कोई हाल की फ़ाइल नहीं</string>
+    <string name="home_no_recent_subtitle">फ़ाइलें देखने के लिए ड्राइव सिंक करें या बैकअप चलाएँ।</string>
+    <string name="home_tool_free_space">जगह खाली</string>
+    <string name="home_tool_cleaner">क्लीनर</string>
+    <string name="home_tool_vault">वॉल्ट</string>
+    <string name="home_tool_large_files">बड़ी फ़ाइलें</string>
+    <string name="home_tool_health">हेल्थ चेक</string>
+
+    <!-- Settings Hub & Sub-pages -->
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_cat_appearance">दिखावट और भाषा</string>
+    <string name="settings_cat_appearance_sub">थीम, रंग पैलेट, कार्ड स्टाइल और भाषा</string>
+    <string name="settings_cat_backup">बैकअप और स्टोरेज</string>
+    <string name="settings_cat_backup_sub">Wi-Fi, ऑटो-बैकअप शेड्यूल और फ़ोल्डर</string>
+    <string name="settings_cat_accounts">खाते और अलर्ट</string>
+    <string name="settings_cat_accounts_sub">जुड़े ड्राइव, स्पेस अलर्ट और सिंक</string>
+    <string name="settings_cat_security">गोपनीयता और सुरक्षा</string>
+    <string name="settings_cat_security_sub">ऐप लॉक (बायोमेट्रिक/PIN) और एन्क्रिप्टेड वॉल्ट</string>
+    <string name="settings_cat_maintenance">रखरखाव और कैश</string>
+    <string name="settings_cat_maintenance_sub">कैश साफ़ करें, होम फ़िल्टर और गोपनीयता</string>
+    <string name="settings_cat_updates">अपडेट और परिचय</string>
+    <string name="settings_cat_updates_sub">GitHub अपडेट जांच और संस्करण जानकारी</string>
+
+    <string name="settings_theme_mode">थीम मोड</string>
+    <string name="settings_color_palette">रंग पैलेट</string>
+    <string name="settings_card_style">कार्ड स्टाइल</string>
+    <string name="settings_dynamic_color">डायनामिक रंग</string>
+    <string name="settings_language">भाषा</string>
+    <string name="settings_hide_internal_recent">होम पर आंतरिक फ़ोल्डर छिपाएँ</string>
+    <string name="settings_hide_internal_recent_sub">datastore, mediastore, db और डॉट-फ़ोल्डर होम से छिपाएँ</string>
+</resources>

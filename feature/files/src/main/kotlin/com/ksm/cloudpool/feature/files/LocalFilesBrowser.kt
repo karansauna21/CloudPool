@@ -3,6 +3,7 @@ package com.ksm.cloudpool.feature.files
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,6 +162,18 @@ fun LocalFilesBrowser(
     var clipboard by remember { mutableStateOf<LocalClipboard?>(null) }
     var conflictItem by remember { mutableStateOf<LocalClipboard?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
+
+    // 1-step folder back for SAF local browser on system Back button / gesture.
+    BackHandler(enabled = searchQuery.isNotBlank() || breadcrumbs.size > 1) {
+        when {
+            searchQuery.isNotBlank() -> searchQuery = ""
+            breadcrumbs.size > 1 -> {
+                val next = breadcrumbs.dropLast(1)
+                breadcrumbs = next
+                currentFolderUri = safTreeUri?.let { it to next.last().id }
+            }
+        }
+    }
 
     LaunchedEffect(safTreeUri, currentFolderUri, refreshTick) {
         val tree = safTreeUri

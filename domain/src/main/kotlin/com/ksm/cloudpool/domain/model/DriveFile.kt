@@ -18,6 +18,9 @@ data class DriveFile(
     val category: FileCategory
         get() = MimeTypes.categorize(mimeType)
 
+    val isFolder: Boolean
+        get() = mimeType == MimeTypes.GOOGLE_FOLDER
+
     val streamUrl: String
         get() = "https://www.googleapis.com/drive/v3/files/$id?alt=media"
 }

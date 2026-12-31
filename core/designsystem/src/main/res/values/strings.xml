@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home -->
+    <string name="home_pooled_storage">Pooled Storage</string>
+    <string name="home_free_suffix">free</string>
+    <string name="home_used_suffix">used</string>
+    <string name="home_total_suffix">total</string>
+    <string name="home_drives_count">%1$d Drives</string>
+    <string name="home_files_indexed">%1$d files indexed</string>
+    <string name="home_search_hint">Search all Drives &amp; phone…</string>
+    <string name="home_phone_backup">Phone Backup</string>
+    <string name="home_transfers">Transfers</string>
+    <string name="home_queue_idle">Queue idle</string>
+    <string name="home_quick_actions">Quick tools</string>
+    <string name="home_recent_photos">Recent photos</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_memory_title">On this month · Highlights</string>
+    <string name="home_memory_subtitle">%1$d memories safely pooled across your devices</string>
+    <string name="home_recent_files">Recent files</string>
+    <string name="home_no_recent_files">No recent files yet</string>
+    <string name="home_no_recent_subtitle">Sync your Drives or run a backup to see recent files here.</string>
+    <string name="home_tool_free_space">Free Space</string>
+    <string name="home_tool_cleaner">Cleaner</string>
+    <string name="home_tool_vault">Vault</string>
+    <string name="home_tool_large_files">Large Files</string>
+    <string name="home_tool_health">Health</string>
+
+    <!-- Settings Hub & Sub-pages -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_cat_appearance">Appearance &amp; Language</string>
+    <string name="settings_cat_appearance_sub">Theme, ancient palettes, card style &amp; language</string>
+    <string name="settings_cat_backup">Backup &amp; Storage</string>
+    <string name="settings_cat_backup_sub">Wi-Fi only, auto-backup schedule &amp; folders</string>
+    <string name="settings_cat_accounts">Accounts &amp; Alerts</string>
+    <string name="settings_cat_accounts_sub">Connected Drives, low-space alerts &amp; sync</string>
+    <string name="settings_cat_security">Privacy &amp; Security</string>
+    <string name="settings_cat_security_sub">App Lock (Biometric/PIN) &amp; Encrypted Vault</string>
+    <string name="settings_cat_maintenance">Maintenance &amp; Cache</string>
+    <string name="settings_cat_maintenance_sub">Clear cache, Home filters &amp; privacy info</string>
+    <string name="settings_cat_updates">Updates &amp; About</string>
+    <string name="settings_cat_updates_sub">GitHub Releases check &amp; version info</string>
+
+    <string name="settings_theme_mode">Theme mode</string>
+    <string name="settings_color_palette">Color palette</string>
+    <string name="settings_card_style">Card style</string>
+    <string name="settings_dynamic_color">Dynamic colors</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_hide_internal_recent">Hide internal folders on Home</string>
+    <string name="settings_hide_internal_recent_sub">Skip datastore, mediastore, db &amp; dot-folders in Home recent list</string>
+</resources>

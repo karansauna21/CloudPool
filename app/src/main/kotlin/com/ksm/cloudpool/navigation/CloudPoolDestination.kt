@@ -46,6 +46,15 @@ data object DrivesRoute
 data object SettingsRoute
 
 @Serializable
+data object GlobalSearchRoute
+
+@Serializable
+data object LargeFilesRoute
+
+@Serializable
+data object BackupHealthRoute
+
+@Serializable
 data class PlayerRoute(
     val title: String,
     val mimeType: String,

@@ -15,8 +15,15 @@ interface DriveFileDao {
     @Query("SELECT * FROM drive_files WHERE isTrashed = 0 ORDER BY modifiedTimeMillis DESC")
     fun observeAll(): Flow<List<DriveFileEntity>>
 
-    @Query("SELECT * FROM drive_files WHERE isTrashed = 0 ORDER BY modifiedTimeMillis DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<DriveFileEntity>>
+    @Query(
+        "SELECT * FROM drive_files " +
+            "WHERE isTrashed = 0 AND mimeType != :folderMime " +
+            "ORDER BY modifiedTimeMillis DESC LIMIT :limit",
+    )
+    fun observeRecent(
+        limit: Int,
+        folderMime: String = MimeTypes.GOOGLE_FOLDER,
+    ): Flow<List<DriveFileEntity>>
 
     @Query(
         "SELECT * FROM drive_files " +

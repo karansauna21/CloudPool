@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version without leading v (e.g., 2.0.0)'
+        description: 'Release version without leading v (e.g., 3.0.0)'
         required: false
-        default: '2.0.0'
+        default: '3.0.0'
         type: string
       build_debug:
         description: 'Also build a debug APK artifact'
@@ -55,7 +55,7 @@ jobs:
             TAG_NAME="${RAW_TAG}"
             IS_TAG="true"
           else
-            VERSION="${{ inputs.version || '2.0.0' }}"
+            VERSION="${{ inputs.version || '3.0.0' }}"
             TAG_NAME="v${VERSION}"
             IS_TAG="false"
           fi
@@ -153,13 +153,12 @@ jobs:
           from pathlib import Path
           notes = """## CloudPool ${{ steps.meta.outputs.tag }}
 
-          ### Highlights in v2.0.0
-          - **GitHub In-App Update Checker:** Daily toggle + manual check, SHA-256 preview, and DownloadManager install flow (zero tracking).
-          - **Scheduled Auto-Backup & Selective Folder Rules:** Daily/Weekly WorkManager backups with Wi-Fi-only/charging controls and custom SAF folders.
-          - **Verified "Free Up Space" & Smart Duplicate Cleaner:** Safe local removal only for verified backups, plus SHA-256 exact & dHash near-duplicate cleanup.
-          - **Master Index Sync (Reinstall Protection):** Optional AES-256-GCM encrypted catalog to remember backups across fresh installs.
-          - **App Lock & Private Encrypted Vault:** Biometric + PBKDF2 PIN lock (`FLAG_SECURE`) and client-side streaming AES-256-GCM Vault.
-          - **Timeline, Localization & Widget:** Month/Year Gallery timeline with smart filters, English / ਪੰਜਾਬੀ / हिन्दी support, and Jetpack Glance Home Screen Widget.
+          ### Highlights in v3.0.0
+          - **Zero-Blink Language Switch & 6-Category Settings Hub:** Instant English / ਪੰਜਾਬੀ / हिन्दी switching with no flicker + clean categorized Settings sub-pages.
+          - **6 New Warm / Ancient Palettes & Card Styles:** Royal Amber, Terracotta Clay, Temple Jade, Lapis & Parchment, Rosewood Sepia, and Classic.
+          - **Google Photos-Style Home & Working Taps:** Search bar, Recent Photos strip, on-device Memories card, expandable Drive mini-bars, filtered Recent Files, and working folder/file actions.
+          - **1-Step Folder Back Fix:** Full system Back button support across Drive and Local/SAF folder browsers with reconstructed ancestor breadcrumbs.
+          - **Global Unified Search, Large Files Rebalancer & Backup Health Checker:** Search across all Drives + phone, stream-move big files to freer Drives, and detect deleted backups safely.
 
           ### APK Verification
           - **File:** `${{ steps.meta.outputs.apk_name }}`

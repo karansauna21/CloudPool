@@ -34,5 +34,6 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":domain"))
 
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
 }

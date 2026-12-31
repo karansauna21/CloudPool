@@ -54,6 +54,10 @@ class GlobalDedupCheckerTest {
         override suspend fun clearReceiptsForAccount(accountEmail: String) {
             receipts.entries.removeAll { it.value.driveAccountEmail == accountEmail }
         }
+
+        override suspend fun deleteReceipt(md5Hash: String, sizeBytes: Long) {
+            receipts.remove(md5Hash to sizeBytes)
+        }
     }
 
     @Test

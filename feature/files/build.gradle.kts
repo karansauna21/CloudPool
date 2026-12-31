@@ -35,5 +35,6 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":domain"))
 
+    implementation(libs.androidx.activity.compose)
     implementation(libs.coil.compose)
 }

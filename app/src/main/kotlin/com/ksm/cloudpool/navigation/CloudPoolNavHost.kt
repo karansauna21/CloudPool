@@ -70,12 +70,15 @@ import com.ksm.cloudpool.domain.model.FreeUpCandidate
 import com.ksm.cloudpool.domain.model.LockScope
 import com.ksm.cloudpool.domain.model.TransferStatus
 import com.ksm.cloudpool.feature.backup.BackupFoldersScreen
+import com.ksm.cloudpool.feature.backup.BackupHealthScreen
 import com.ksm.cloudpool.feature.backup.BackupScreen
 import com.ksm.cloudpool.feature.backup.CleanerScreen
 import com.ksm.cloudpool.feature.backup.CleanerTab
 import com.ksm.cloudpool.feature.backup.FreeUpSpaceScreen
 import com.ksm.cloudpool.feature.backup.VaultScreen
 import com.ksm.cloudpool.feature.drives.DrivesScreen
+import com.ksm.cloudpool.feature.drives.GlobalSearchScreen
+import com.ksm.cloudpool.feature.drives.LargeFilesScreen
 import com.ksm.cloudpool.feature.files.FilesScreen
 import com.ksm.cloudpool.feature.gallery.GalleryMediaItem
 import com.ksm.cloudpool.feature.gallery.GalleryScreen
@@ -128,6 +131,14 @@ fun CloudPoolNavHost(
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsStateWithLifecycle()
     val updateStatusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
+    val homePhotoHighlights by viewModel.homePhotoHighlights.collectAsStateWithLifecycle()
+    val unifiedSearchEntries by viewModel.unifiedSearchEntries.collectAsStateWithLifecycle()
+    val largeFileSuggestions by viewModel.largeFileSuggestions.collectAsStateWithLifecycle()
+    val isRebalancing by viewModel.isRebalancing.collectAsStateWithLifecycle()
+    val rebalanceStatusMessage by viewModel.rebalanceStatusMessage.collectAsStateWithLifecycle()
+    val backupHealthReport by viewModel.backupHealthReport.collectAsStateWithLifecycle()
+    val isCheckingHealth by viewModel.isCheckingHealth.collectAsStateWithLifecycle()
+    val healthStatusMessage by viewModel.healthStatusMessage.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
     val galleryItems by viewModel.galleryItems.collectAsStateWithLifecycle()
     val safTreeUri by viewModel.safTreeUri.collectAsStateWithLifecycle()
@@ -148,9 +159,8 @@ fun CloudPoolNavHost(
 
     var galleryTab by remember { mutableStateOf(GalleryTab.ALL) }
     var galleryAccountFilter by remember { mutableStateOf<String?>(null) }
-    val currentLanguageTag = remember {
-        AppCompatDelegate.getApplicationLocales().toLanguageTags()
-    }
+    val currentLanguageTag = themePreferences.languageTag
+    var actionTargetFile by remember { mutableStateOf<DriveFile?>(null) }
     var pendingAccount by remember { mutableStateOf<Account?>(null) }
     var navigateHomeAfterAuth by remember { mutableStateOf(false) }
     var pendingDownloadFile by remember { mutableStateOf<DriveFile?>(null) }
@@ -488,19 +498,27 @@ fun CloudPoolNavHost(
     }
 
     val openDriveFile: (DriveFile) -> Unit = { file ->
-        if (MimeTypes.isPlayableMedia(file.mimeType) ||
-            MimeTypes.isImage(file.mimeType) ||
-            MimeTypes.isTextOrCode(file.mimeType, file.name)
-        ) {
-            navController.navigate(
-                PlayerRoute(
-                    title = file.name,
-                    mimeType = file.mimeType,
-                    isLocal = false,
-                    accountEmail = file.accountEmail,
-                    fileId = file.id,
-                ),
-            )
+        when {
+            file.isFolder -> {
+                viewModel.openFolder(file)
+                navController.navigate(FilesRoute) { launchSingleTop = true }
+            }
+            MimeTypes.isPlayableMedia(file.mimeType) ||
+                MimeTypes.isImage(file.mimeType) ||
+                MimeTypes.isTextOrCode(file.mimeType, file.name) -> {
+                navController.navigate(
+                    PlayerRoute(
+                        title = file.name,
+                        mimeType = file.mimeType,
+                        isLocal = false,
+                        accountEmail = file.accountEmail,
+                        fileId = file.id,
+                    ),
+                )
+            }
+            else -> {
+                actionTargetFile = file
+            }
         }
     }
 
@@ -659,6 +677,9 @@ fun CloudPoolNavHost(
                     backupPreferences = backupPreferences,
                     activeTransferCount = activeTransfers,
                     recentFiles = recentFiles,
+                    photoHighlights = homePhotoHighlights,
+                    cardStyle = themePreferences.cardStyle,
+                    hideInternalRecentFolders = themePreferences.hideInternalRecentFolders,
                     isSyncing = isSyncing,
                     onSyncAll = { viewModel.syncAllAccounts(context) },
                     onOpenDrives = { navController.navigate(DrivesRoute) { launchSingleTop = true } },
@@ -669,6 +690,20 @@ fun CloudPoolNavHost(
                     onOpenGallery = { navController.navigate(GalleryRoute) { launchSingleTop = true } },
                     onOpenFiles = { navController.navigate(FilesRoute) { launchSingleTop = true } },
                     onOpenTransfers = { navController.navigate(TransfersRoute) { launchSingleTop = true } },
+                    onOpenGlobalSearch = { navController.navigate(GlobalSearchRoute) { launchSingleTop = true } },
+                    onOpenLargeFiles = { navController.navigate(LargeFilesRoute) { launchSingleTop = true } },
+                    onOpenBackupHealth = { navController.navigate(BackupHealthRoute) { launchSingleTop = true } },
+                    onPhotoHighlightClick = { hl ->
+                        navController.navigate(
+                            PlayerRoute(
+                                title = hl.title,
+                                mimeType = hl.mimeType,
+                                isLocal = true,
+                                localUri = hl.localUri,
+                                accountEmail = hl.driveAccountEmail,
+                            ),
+                        )
+                    },
                     onFileClick = openDriveFile,
                 )
             }
@@ -890,6 +925,9 @@ fun CloudPoolNavHost(
                     appVersionName = BuildConfig.VERSION_NAME,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onToggleDynamicColor = viewModel::setDynamicColor,
+                    onSelectColorPalette = viewModel::setColorPalette,
+                    onSelectCardStyle = viewModel::setCardStyle,
+                    onToggleHideInternalRecentFolders = viewModel::setHideInternalRecentFolders,
                     onToggleWifiOnlyBackup = { viewModel.setWifiOnly(context, it) },
                     onToggleRequireCharging = { viewModel.setRequireCharging(context, it) },
                     onSelectAutoBackupSchedule = { viewModel.setAutoBackupSchedule(context, it) },
@@ -899,12 +937,8 @@ fun CloudPoolNavHost(
                     appLockPreferences = appLockPreferences,
                     currentLanguageTag = currentLanguageTag,
                     onSelectLanguage = { tag ->
-                        val locales = if (tag.isBlank()) {
-                            LocaleListCompat.getEmptyLocaleList()
-                        } else {
-                            LocaleListCompat.forLanguageTags(tag)
-                        }
-                        AppCompatDelegate.setApplicationLocales(locales)
+                        // Instant in-place locale update via DataStore + CompositionLocalProvider (zero blink!)
+                        viewModel.setLanguageTag(tag)
                     },
                     onToggleAppLock = viewModel::setAppLockEnabled,
                     onSetPin = viewModel::setAppLockPin,
@@ -919,6 +953,71 @@ fun CloudPoolNavHost(
                     onOpenAccounts = { navController.navigate(DrivesRoute) { launchSingleTop = true } },
                     onClearCache = { viewModel.clearAppCache(context) },
                     onTriggerSync = { viewModel.enqueueBackgroundSync(context) },
+                )
+            }
+
+            composable<GlobalSearchRoute> {
+                GlobalSearchScreen(
+                    allEntries = unifiedSearchEntries,
+                    accounts = accounts,
+                    onBack = { navController.popBackStack() },
+                    onEntryClick = { entry ->
+                        when {
+                            entry.isFolder && !entry.accountEmail.isNullOrBlank() && !entry.fileId.isNullOrBlank() -> {
+                                scope.launch {
+                                    val folder = viewModel.getFile(entry.accountEmail!!, entry.fileId!!)
+                                    if (folder != null) {
+                                        viewModel.openFolder(folder)
+                                        navController.navigate(FilesRoute) { launchSingleTop = true }
+                                    }
+                                }
+                            }
+                            entry.isLocal && !entry.localUri.isNullOrBlank() -> {
+                                navController.navigate(
+                                    PlayerRoute(
+                                        title = entry.name,
+                                        mimeType = entry.mimeType,
+                                        isLocal = true,
+                                        localUri = entry.localUri,
+                                        accountEmail = entry.accountEmail,
+                                    ),
+                                )
+                            }
+                            !entry.accountEmail.isNullOrBlank() && !entry.fileId.isNullOrBlank() -> {
+                                scope.launch {
+                                    val file = viewModel.getFile(entry.accountEmail!!, entry.fileId!!)
+                                    if (file != null) openDriveFile(file)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            composable<LargeFilesRoute> {
+                LargeFilesScreen(
+                    suggestions = largeFileSuggestions,
+                    isRebalancing = isRebalancing,
+                    statusMessage = rebalanceStatusMessage,
+                    onBack = { navController.popBackStack() },
+                    onOpenFile = openDriveFile,
+                    onMoveToTarget = viewModel::rebalanceFileToAccount,
+                )
+            }
+
+            composable<BackupHealthRoute> {
+                LaunchedEffect(Unit) {
+                    viewModel.runBackupHealthCheck()
+                }
+                BackupHealthScreen(
+                    report = backupHealthReport,
+                    isChecking = isCheckingHealth,
+                    statusMessage = healthStatusMessage,
+                    onBack = { navController.popBackStack() },
+                    onRunCheck = viewModel::runBackupHealthCheck,
+                    onClearStaleAndRebackup = { missing ->
+                        viewModel.clearStaleReceiptsAndRebackup(context, missing)
+                    },
                 )
             }
 
@@ -974,6 +1073,53 @@ fun CloudPoolNavHost(
                 )
             }
         }
+    }
+
+    actionTargetFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { actionTargetFile = null },
+            title = { Text(file.name, maxLines = 2) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${com.ksm.cloudpool.core.common.ByteFormat.format(file.sizeBytes)} · ${file.accountEmail}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "This file type can't be previewed inline. Choose an action below:",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    actionTargetFile = null
+                    pendingDownloadFile = file
+                    val suggestedName = when (file.mimeType) {
+                        MimeTypes.GOOGLE_DOC, MimeTypes.GOOGLE_SLIDES -> "${file.name}.pdf"
+                        MimeTypes.GOOGLE_SHEET -> "${file.name}.xlsx"
+                        else -> file.name
+                    }
+                    downloadLauncher.launch(suggestedName)
+                }) {
+                    Text("Download")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        actionTargetFile = null
+                        shareLink(file)
+                    }) {
+                        Text("Share link")
+                    }
+                    TextButton(onClick = { actionTargetFile = null }) {
+                        Text("Close")
+                    }
+                }
+            },
+        )
     }
 
     availableUpdate?.let { update ->

@@ -53,4 +53,7 @@ interface BackupReceiptDao {
 
     @Query("DELETE FROM backup_receipts WHERE driveAccountEmail = :accountEmail")
     suspend fun deleteForAccount(accountEmail: String)
+
+    @Query("DELETE FROM backup_receipts WHERE md5Hash = :md5Hash AND sizeBytes = :sizeBytes")
+    suspend fun deleteByHashAndSize(md5Hash: String, sizeBytes: Long)
 }

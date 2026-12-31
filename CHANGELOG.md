@@ -2,6 +2,28 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [3.0.0] - 2026-12-31
+
+### Fixed
+- **Zero-Blink Instant Language Switching:** Replaced Activity-recreating locale switch with reactive DataStore `languageTag` + in-place `CompositionLocalProvider` override so switching English / ਪੰਜਾਬੀ / हिन्दी updates instantly with zero blink or lost scroll position.
+- **1-Step Folder Back Navigation:** Added Compose `BackHandler` to both Google Drive (`FilesScreen`) and Local/SAF (`LocalFilesBrowser`) browsers (priority: clear search → switch back to Browse → pop 1 folder → exit to Home). Fixed async account-switch reset wiping `breadcrumbs` and added ancestor-chain reconstruction (`BreadcrumbStack`).
+- **Home Recent Files Cleanup:** Excluded folders from `DriveFileDao.observeRecent` and added `RecentFilesFilter` to hide noisy internal/cache names (`datastore`, `mediastore`, `db`, dot-folders) on Home (toggleable in Settings → Maintenance; still visible in Files).
+- **Home File & Folder Click Actions:** Tapping a folder on Home opens it directly in the right Drive account under Files; tapping non-previewable files (PDF, ZIP, APK, Docs) opens a Download / Share link dialog.
+
+### Added
+- **Settings 6-Category Sub-Pages:** Reorganized Settings into a clean hub with dedicated sub-screens (*Appearance & Language*, *Backup & Storage*, *Accounts & Alerts*, *Privacy & Security*, *Maintenance & Cache*, *Updates & About*) and `BackHandler` navigation.
+- **New Theme Palettes & Card Styles:** Added 6 curated palettes (**CloudPool Classic**, **Royal Amber**, **Terracotta Clay**, **Temple Jade**, **Lapis & Parchment**, **Rosewood Sepia**) compatible with Light / Dark / AMOLED, plus **Elevated Soft**, **Outlined Minimal**, and **Gradient Hero** card styles.
+- **Google Photos-Inspired Home:** Unified search bar, gradient storage hero with expandable per-Drive mini-bars, quick tools row, horizontal **Recent Photos** thumbnail strip with backup badges, and on-device **Memories** highlight card.
+- **Global Unified Search:** Search across all connected Google Drives + local phone media at once with file type, minimum size (`>10 MB`, `>100 MB`), and Drive account filters.
+- **Large Files Finder & Drive Rebalancer:** Lists biggest files across all Drives and lets you move a file to the Drive with the most free space via in-memory streaming pipe (zero temp disk copy), trashing the source only after upload succeeds.
+- **Backup Health Checker:** Evaluates backup receipts against live synced Drive indexes (skipping disconnected accounts safely) with health score and 1-tap *Clear Stale & Re-backup*.
+- **Expanded Localization (`en` / `pa` / `hi`):** Added shared localized strings in `:core:designsystem` for Home, Quick Tools, and Settings hub/sub-pages.
+
+### Testing
+- Added `BreadcrumbStackTest`, `RecentFilesFilterTest`, `GlobalSearchMatcherTest`, `DriveRebalancerPlannerTest`, and `BackupHealthEvaluatorTest`.
+
+---
+
 ## [2.0.0] - 2026-12-31
 
 ### Added

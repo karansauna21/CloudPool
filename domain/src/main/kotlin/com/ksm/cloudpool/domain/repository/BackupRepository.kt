@@ -24,4 +24,5 @@ interface BackupRepository {
     suspend fun getAllVerifiedReceipts(): List<BackupReceipt>
     suspend fun saveReceipt(receipt: BackupReceipt)
     suspend fun clearReceiptsForAccount(accountEmail: String)
+    suspend fun deleteReceipt(md5Hash: String, sizeBytes: Long)
 }
