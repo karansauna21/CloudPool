@@ -26,6 +26,12 @@ class SecurityRepositoryImpl(
     override suspend fun setLockScope(scope: LockScope) = dataStore.setLockScope(scope)
     override suspend fun setVaultWarningAccepted(accepted: Boolean) = dataStore.setVaultWarningAccepted(accepted)
     override suspend fun setVaultPassphraseVerifier(verifier: String) = dataStore.setVaultPassphraseVerifier(verifier)
+    override suspend fun setVaultRecoveryWrappedPassphrase(wrapped: String?) =
+        dataStore.setVaultRecoveryWrappedPassphrase(wrapped)
+    override suspend fun setVaultPassphraseAndRecovery(verifier: String, wrapped: String?) =
+        dataStore.setVaultPassphraseAndRecovery(verifier, wrapped)
+    override suspend fun setPinAttemptState(failedAttempts: Int, lockedUntilMillis: Long) =
+        dataStore.setPinAttemptState(failedAttempts, lockedUntilMillis)
     override suspend fun saveVaultItem(item: VaultItem) = vaultItemDao.upsert(VaultItemEntity.fromDomain(item))
     override suspend fun deleteVaultItem(id: String) = vaultItemDao.deleteById(id)
 }

@@ -3,6 +3,7 @@ package com.ksm.cloudpool.core.common
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
@@ -112,14 +113,14 @@ object VaultCrypto {
             val length = file.length()
             if (length in 1L..(16L * 1024L * 1024L)) {
                 val zeros = ByteArray(minOf(length.toInt(), BUFFER_BYTES))
-                file.outputStream().use { out ->
+                RandomAccessFile(file, "rws").use { raf ->
+                    raf.seek(0L)
                     var remaining = length
                     while (remaining > 0L) {
                         val chunk = minOf(remaining, zeros.size.toLong()).toInt()
-                        out.write(zeros, 0, chunk)
+                        raf.write(zeros, 0, chunk)
                         remaining -= chunk
                     }
-                    out.flush()
                 }
             }
         }
@@ -136,8 +137,16 @@ object VaultCrypto {
     }
 
     private fun deriveKey(passphrase: String, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(passphrase.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BITS)
-        val encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        return SecretKeySpec(encoded, "AES")
+        val chars = passphrase.toCharArray()
+        val spec = PBEKeySpec(chars, salt, PBKDF2_ITERATIONS, KEY_BITS)
+        var encoded: ByteArray? = null
+        return try {
+            encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            SecretKeySpec(encoded, "AES")
+        } finally {
+            spec.clearPassword()
+            chars.fill('\u0000')
+            encoded?.fill(0)
+        }
     }
 }

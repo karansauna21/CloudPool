@@ -62,7 +62,10 @@ class DeviceMediaScanner(
     ): List<LocalBackupCandidate> {
         val resolver = context.contentResolver
         val seenUris = LinkedHashMap<String, LocalBackupCandidate>()
+        // MediaStore Images/Video/Audio are views over MediaStore.Files sharing the same _ID sequence.
+        val seenMediaIds = HashSet<Long>()
         val ruleMap = folderRules.associateBy { it.folderKey.lowercase() }
+        val inclusionMap = ruleMap.mapValues { (_, rule) -> rule.isIncluded }
 
         val sources = listOf(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -72,7 +75,7 @@ class DeviceMediaScanner(
         )
 
         for (collectionUri in sources) {
-            scanCollection(resolver, collectionUri, ruleMap, onlySelectedFolders, seenUris)
+            scanCollection(resolver, collectionUri, inclusionMap, onlySelectedFolders, seenMediaIds, seenUris)
         }
 
         // Also include any enabled custom SAF folder trees.
@@ -148,8 +151,9 @@ class DeviceMediaScanner(
     private fun scanCollection(
         resolver: ContentResolver,
         collectionUri: Uri,
-        ruleMap: Map<String, BackupFolderRule>,
+        inclusionMap: Map<String, Boolean>,
         onlySelectedFolders: Boolean,
+        seenMediaIds: HashSet<Long>,
         output: LinkedHashMap<String, LocalBackupCandidate>,
     ) {
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -182,7 +186,9 @@ class DeviceMediaScanner(
                 if (idIdx < 0) return@use
 
                 while (cursor.moveToNext()) {
+                    if (cursor.isNull(idIdx)) continue
                     val id = cursor.getLong(idIdx)
+                    if (id in seenMediaIds) continue
                     val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
                     if (size <= 0L) continue
 
@@ -207,7 +213,6 @@ class DeviceMediaScanner(
                     val folderKey = normalizeFolderKey(effectiveDirPath)
 
                     // Strictly honor explicit include/exclude rules (whitelist or blacklist mode).
-                    val inclusionMap = ruleMap.mapValues { (_, rule) -> rule.isIncluded }
                     if (!BackupFolderRuleFilter.isFolderIncluded(effectiveDirPath, inclusionMap, onlySelectedFolders)) continue
 
                     val mimeType = if (mimeIdx >= 0 && !cursor.isNull(mimeIdx)) {
@@ -224,7 +229,7 @@ class DeviceMediaScanner(
 
                     val contentUri = ContentUris.withAppendedId(collectionUri, id)
                     val key = contentUri.toString()
-                    if (!output.containsKey(key)) {
+                    if (seenMediaIds.add(id) && !output.containsKey(key)) {
                         val modifiedSeconds = if (modIdx >= 0 && !cursor.isNull(modIdx)) {
                             cursor.getLong(modIdx)
                         } else {
@@ -274,9 +279,14 @@ class DeviceMediaScanner(
                 val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
                 while (cursor.moveToNext()) {
-                    val childId = cursor.getString(idIdx) ?: continue
-                    val name = cursor.getString(nameIdx) ?: continue
-                    val mime = cursor.getString(mimeIdx) ?: "application/octet-stream"
+                    val childId = if (idIdx >= 0 && !cursor.isNull(idIdx)) cursor.getString(idIdx) else null
+                    val name = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx) else null
+                    if (childId.isNullOrBlank() || name.isNullOrBlank()) continue
+                    val mime = if (mimeIdx >= 0 && !cursor.isNull(mimeIdx)) {
+                        cursor.getString(mimeIdx).orEmpty().ifBlank { "application/octet-stream" }
+                    } else {
+                        "application/octet-stream"
+                    }
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         if (!BackupClassifier.shouldSkip(name, name)) {
                             scanSafTree(resolver, treeUri, folderKey, output, childId, depth + 1)

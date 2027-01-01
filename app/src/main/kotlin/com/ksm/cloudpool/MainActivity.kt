@@ -115,7 +115,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        viewModel.onAppBackgrounded()
+        if (!isChangingConfigurations) {
+            viewModel.onAppBackgrounded()
+        }
     }
 }
 

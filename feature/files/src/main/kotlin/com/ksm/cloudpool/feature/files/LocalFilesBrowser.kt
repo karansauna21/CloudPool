@@ -684,45 +684,62 @@ private fun pasteSafItem(
     val existing = listSafChildren(context, treeUri, targetParentDocId)
         .firstOrNull { it.name.equals(clipboard.source.name, ignoreCase = true) }
 
-    val targetName = when {
-        existing == null -> clipboard.source.name
-        resolution == ConflictResolution.REPLACE -> {
-            runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(existing.uri)) }
-            clipboard.source.name
-        }
-        else -> {
-            val base = clipboard.source.name.substringBeforeLast('.')
-            val ext = clipboard.source.name.substringAfterLast('.', "")
-            val suffix = if (ext.isNotEmpty() && ext != clipboard.source.name) ".$ext" else ""
-            "$base (copy)$suffix"
-        }
+    if (existing != null && resolution == ConflictResolution.REPLACE && existing.uri == clipboard.source.uri) {
+        return "Source and destination are the same file."
     }
 
+    val isReplacingExisting = existing != null && resolution == ConflictResolution.REPLACE
+    val base = clipboard.source.name.substringBeforeLast('.')
+    val ext = clipboard.source.name.substringAfterLast('.', "")
+    val suffix = if (ext.isNotEmpty() && ext != clipboard.source.name) ".$ext" else ""
+    val targetName = when {
+        existing == null -> clipboard.source.name
+        isReplacingExisting -> "$base.tmp_${System.currentTimeMillis()}$suffix"
+        else -> "$base (copy)$suffix"
+    }
+
+    var createdUri: Uri? = null
     return runCatching {
-        val createdUri = DocumentsContract.createDocument(
+        val destUri = DocumentsContract.createDocument(
             resolver,
             targetParentUri,
             clipboard.source.mimeType,
             targetName,
         ) ?: return "Failed to create destination file."
+        createdUri = destUri
 
         val input = resolver.openInputStream(Uri.parse(clipboard.source.uri))
-            ?: return "Unable to read source file."
-        val output = resolver.openOutputStream(createdUri)
-            ?: return "Unable to write destination file."
-
+            ?: run {
+                runCatching { DocumentsContract.deleteDocument(resolver, destUri) }
+                return "Unable to read source file."
+            }
         input.use { src ->
+            val output = resolver.openOutputStream(destUri)
+                ?: run {
+                    runCatching { DocumentsContract.deleteDocument(resolver, destUri) }
+                    return "Unable to write destination file."
+                }
             output.use { dst ->
                 src.copyTo(dst, bufferSize = 64 * 1024)
             }
         }
+
+        val finalDisplayName = if (isReplacingExisting && existing != null) {
+            runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(existing.uri)) }
+            runCatching { DocumentsContract.renameDocument(resolver, destUri, clipboard.source.name) }
+            clipboard.source.name
+        } else {
+            targetName
+        }
+
         if (clipboard.isCut) {
             runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(clipboard.source.uri)) }
-            "Moved \"${targetName}\"."
+            "Moved \"$finalDisplayName\"."
         } else {
-            "Copied \"${targetName}\"."
+            "Copied \"$finalDisplayName\"."
         }
     }.getOrElse { e ->
+        createdUri?.let { uri -> runCatching { DocumentsContract.deleteDocument(resolver, uri) } }
         e.localizedMessage ?: "Paste failed."
     }
 }

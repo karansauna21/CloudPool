@@ -74,6 +74,7 @@ fun BackupFoldersScreen(
         list.forEach { onToggleFolder(it, inc) }
     },
     onApplyPreset: (Set<String>) -> Unit = {},
+    onAddPreset: (Set<String>) -> Unit = {},
     onAddCustomSafFolder: () -> Unit,
     onRemoveCustomSafFolder: (DetectedDeviceFolder) -> Unit,
     modifier: Modifier = Modifier,
@@ -253,7 +254,7 @@ fun BackupFoldersScreen(
                         }
                         item {
                             AssistChip(
-                                onClick = { onApplyPreset(setOf("whatsapp images", "whatsapp video")) },
+                                onClick = { onAddPreset(setOf("whatsapp images", "whatsapp video")) },
                                 label = { Text("+ WhatsApp") },
                             )
                         }

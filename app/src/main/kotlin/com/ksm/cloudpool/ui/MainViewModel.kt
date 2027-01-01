@@ -16,6 +16,7 @@ import com.ksm.cloudpool.core.common.BreadcrumbStack
 import com.ksm.cloudpool.core.common.MimeTypes
 import com.ksm.cloudpool.core.common.PinSecurity
 import com.ksm.cloudpool.core.common.UpdateCheckThrottle
+import com.ksm.cloudpool.core.common.VaultRecoveryKey
 import com.ksm.cloudpool.data.backup.DeviceMediaScanner
 import com.ksm.cloudpool.data.backup.DuplicateCleanerScanner
 import com.ksm.cloudpool.data.update.GitHubUpdateChecker
@@ -229,6 +230,9 @@ class MainViewModel(
     private val _vaultStatusMessage = MutableStateFlow<String?>(null)
     val vaultStatusMessage: StateFlow<String?> = _vaultStatusMessage.asStateFlow()
 
+    private val _generatedRecoveryKey = MutableStateFlow<String?>(null)
+    val generatedRecoveryKey: StateFlow<String?> = _generatedRecoveryKey.asStateFlow()
+
     // ---- GitHub In-App Update Checker State ----
     val updatePreferences: StateFlow<UpdatePreferences> =
         container.updatePreferencesDataStore.observe()
@@ -283,6 +287,8 @@ class MainViewModel(
     )
 
     private var lastBackgroundedAtMillis: Long = 0L
+    private var vaultLockGeneration: Long = 0L
+    private var duplicateScanJob: kotlinx.coroutines.Job? = null
 
     val secureScreenActive: StateFlow<Boolean> = combine(
         _isAppLocked,
@@ -1227,12 +1233,16 @@ class MainViewModel(
                     val expectedSize = file.sizeBytes
                     val dlBytes = downloadResult.data
                     val uploadedBytes = uploadResult.data.sizeBytes
-                    val sizeVerified = expectedSize <= 0L ||
-                        (dlBytes == expectedSize && (uploadedBytes <= 0L || uploadedBytes == expectedSize))
+                    val sizeVerified = expectedSize > 0L &&
+                        dlBytes == expectedSize &&
+                        (uploadedBytes <= 0L || uploadedBytes == expectedSize)
                     if (sizeVerified) {
                         container.fileRepository.trashFile(file.accountEmail, srcToken, file.id)
                         _rebalanceStatusMessage.value =
                             "Moved \"${file.name}\" to ${target.email} (verified, old copy moved to Trash)."
+                    } else if (expectedSize <= 0L) {
+                        _rebalanceStatusMessage.value =
+                            "Copied \"${file.name}\" to ${target.email} (source kept safe because file size could not be verified)."
                     } else {
                         container.fileRepository.trashFile(target.email, dstToken, uploadResult.data.id)
                         _rebalanceStatusMessage.value =
@@ -1430,6 +1440,35 @@ class MainViewModel(
         }
     }
 
+    fun addBackupFoldersToSelection(context: Context, matchNamesLower: Set<String>) {
+        viewModelScope.launch {
+            val all = _detectedFolders.value
+            if (all.isEmpty()) return@launch
+            val toAdd = all.filter { f ->
+                val nameLower = f.displayName.lowercase()
+                val keyLower = f.folderKey.lowercase()
+                !f.isIncluded && matchNamesLower.any { target ->
+                    nameLower == target || keyLower.endsWith("/$target") || keyLower == target
+                }
+            }
+            if (toAdd.isEmpty()) return@launch
+            val rules = toAdd.map { f ->
+                BackupFolderRule(
+                    folderKey = f.folderKey,
+                    displayName = f.displayName,
+                    isIncluded = true,
+                    isCustomSaf = f.isCustomSaf,
+                    safTreeUri = f.safTreeUri,
+                )
+            }
+            container.backupRepository.upsertFolderRules(rules)
+            val addKeys = toAdd.map { it.folderKey }.toSet()
+            _detectedFolders.value = all.map { f ->
+                if (f.folderKey in addKeys) f.copy(isIncluded = true) else f
+            }
+        }
+    }
+
     fun addCustomBackupSafFolder(context: Context, treeUri: Uri) {
         runCatching {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -1568,7 +1607,8 @@ class MainViewModel(
     }
 
     fun scanDuplicates(context: Context, tab: CleanerTab) {
-        viewModelScope.launch {
+        duplicateScanJob?.cancel()
+        duplicateScanJob = viewModelScope.launch {
             _isScanningDuplicates.value = true
             _cleanerStatusMessage.value = null
             val rules = container.backupRepository.getFolderRules()
@@ -1615,7 +1655,7 @@ class MainViewModel(
     // ---- App Lock & Vault Actions ----
 
     fun onAppBackgrounded() {
-        lastBackgroundedAtMillis = System.currentTimeMillis()
+        lastBackgroundedAtMillis = android.os.SystemClock.elapsedRealtime()
         // Immediately wipe decrypted temp Vault files when leaving the app.
         container.vaultDriveManager.wipeAllDecryptedTempFiles()
     }
@@ -1625,7 +1665,7 @@ class MainViewModel(
         val shouldLock = PinSecurity.shouldRelock(
             appLockEnabled = prefs.isEnabled,
             backgroundedAtMillis = lastBackgroundedAtMillis,
-            nowMillis = System.currentTimeMillis(),
+            nowMillis = android.os.SystemClock.elapsedRealtime(),
             timeoutMillis = prefs.timeout.millis,
             relockImmediatelyOnBackground = prefs.timeout.relockOnBackground,
         )
@@ -1646,12 +1686,20 @@ class MainViewModel(
         }
     }
 
-    fun setAppLockPin(pin: String) {
+    fun updatePinAttemptState(failedAttempts: Int, lockedUntilMillis: Long) {
+        viewModelScope.launch {
+            container.securityRepository.setPinAttemptState(failedAttempts, lockedUntilMillis)
+        }
+    }
+
+    fun setAppLockPin(pin: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             val hashed = withContext(Dispatchers.Default) { PinSecurity.hashPin(pin) }
             container.securityRepository.setPinHash(hashed)
             container.securityRepository.setAppLockEnabled(true)
+            container.securityRepository.setPinAttemptState(0, 0L)
             _settingsStatusMessage.value = "Fallback PIN saved (PBKDF2 hashed)."
+            onComplete()
         }
     }
 
@@ -1672,26 +1720,110 @@ class MainViewModel(
     }
 
     fun createVaultPassphrase(passphrase: String) {
+        if (_isVaultBusy.value) return
+        if (passphrase.length < 6) {
+            _vaultStatusMessage.value = "Use at least 6 characters for your Vault passphrase."
+            return
+        }
+        val gen = vaultLockGeneration
         viewModelScope.launch {
-            val verifier = withContext(Dispatchers.Default) { PinSecurity.hashPin(passphrase) }
-            container.securityRepository.setVaultPassphraseVerifier(verifier)
-            _vaultPassphraseMemory.value = passphrase
-            _vaultStatusMessage.value = "Vault unlocked. Passphrase stays in memory only."
+            _isVaultBusy.value = true
+            val result = runCatching {
+                val recoveryKey = VaultRecoveryKey.generateKey()
+                val (verifier, wrapped) = withContext(Dispatchers.Default) {
+                    PinSecurity.hashPin(passphrase) to VaultRecoveryKey.wrapPassphrase(passphrase, recoveryKey)
+                }
+                Triple(recoveryKey, verifier, wrapped)
+            }
+            result.onSuccess { (recoveryKey, verifier, wrapped) ->
+                container.securityRepository.setVaultPassphraseAndRecovery(verifier, wrapped)
+                if (gen == vaultLockGeneration) {
+                    _vaultPassphraseMemory.value = passphrase
+                    _generatedRecoveryKey.value = recoveryKey
+                    _vaultStatusMessage.value = "Vault unlocked. Save your Master Recovery Key now!"
+                }
+            }.onFailure { err ->
+                _vaultStatusMessage.value = err.localizedMessage ?: "Failed to create Vault passphrase."
+            }
+            _isVaultBusy.value = false
         }
     }
 
-    fun unlockVaultPassphrase(passphrase: String): Boolean {
-        val verifier = appLockPreferences.value.vaultPassphraseVerifier ?: return false
-        val ok = PinSecurity.verifyPin(passphrase, verifier)
-        if (ok) {
-            _vaultPassphraseMemory.value = passphrase
-            _vaultStatusMessage.value = null
+    fun generateNewVaultRecoveryKey() {
+        if (_isVaultBusy.value) return
+        val pass = _vaultPassphraseMemory.value ?: return
+        val gen = vaultLockGeneration
+        viewModelScope.launch {
+            _isVaultBusy.value = true
+            val result = runCatching {
+                val recoveryKey = VaultRecoveryKey.generateKey()
+                val wrapped = withContext(Dispatchers.Default) {
+                    VaultRecoveryKey.wrapPassphrase(pass, recoveryKey)
+                }
+                recoveryKey to wrapped
+            }
+            result.onSuccess { (recoveryKey, wrapped) ->
+                container.securityRepository.setVaultRecoveryWrappedPassphrase(wrapped)
+                if (gen == vaultLockGeneration && _vaultPassphraseMemory.value != null) {
+                    _generatedRecoveryKey.value = recoveryKey
+                }
+            }.onFailure { err ->
+                _vaultStatusMessage.value = err.localizedMessage ?: "Failed to generate Recovery Key."
+            }
+            _isVaultBusy.value = false
         }
-        return ok
+    }
+
+    fun dismissGeneratedRecoveryKey() {
+        _generatedRecoveryKey.value = null
+    }
+
+    fun recoverVaultWithKey(recoveryKey: String, onResult: (Boolean) -> Unit) {
+        val wrapped = appLockPreferences.value.vaultRecoveryWrappedPassphrase
+        if (wrapped.isNullOrBlank()) {
+            onResult(false)
+            return
+        }
+        val gen = vaultLockGeneration
+        viewModelScope.launch {
+            val passphrase = withContext(Dispatchers.Default) {
+                runCatching { VaultRecoveryKey.unwrapPassphrase(wrapped, recoveryKey) }.getOrNull()
+            }
+            if (passphrase != null && gen == vaultLockGeneration) {
+                _vaultPassphraseMemory.value = passphrase
+                _vaultStatusMessage.value = "Vault recovered via Master Recovery Key!"
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
+    fun unlockVaultPassphrase(passphrase: String, onResult: (Boolean) -> Unit) {
+        val verifier = appLockPreferences.value.vaultPassphraseVerifier
+        if (verifier.isNullOrBlank()) {
+            onResult(false)
+            return
+        }
+        val gen = vaultLockGeneration
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.Default) {
+                PinSecurity.verifyPin(passphrase, verifier)
+            }
+            if (ok && gen == vaultLockGeneration) {
+                _vaultPassphraseMemory.value = passphrase
+                _vaultStatusMessage.value = null
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
     }
 
     fun lockVault() {
+        vaultLockGeneration++
         _vaultPassphraseMemory.value = null
+        _generatedRecoveryKey.value = null
         container.vaultDriveManager.wipeAllDecryptedTempFiles()
     }
 
@@ -1737,7 +1869,9 @@ class MainViewModel(
     }
 
     fun decryptVaultItemForViewing(item: VaultItem, onReady: (Uri) -> Unit) {
+        if (_isVaultBusy.value) return
         val pass = _vaultPassphraseMemory.value ?: return
+        val gen = vaultLockGeneration
         viewModelScope.launch {
             _isVaultBusy.value = true
             _vaultStatusMessage.value = "Decrypting \"${item.displayName}\" into secure temp cache…"
@@ -1751,6 +1885,10 @@ class MainViewModel(
                 container.vaultDriveManager.downloadAndDecryptToTemp(item, token, pass)
             }
             _isVaultBusy.value = false
+            if (gen != vaultLockGeneration || _vaultPassphraseMemory.value == null) {
+                container.vaultDriveManager.wipeAllDecryptedTempFiles()
+                return@launch
+            }
             when (res) {
                 is AppResult.Success -> {
                     _vaultStatusMessage.value = null
@@ -1765,11 +1903,20 @@ class MainViewModel(
         viewModelScope.launch {
             _isVaultBusy.value = true
             val token = container.authClient.getOrRefreshAccessToken(item.driveAccountEmail)
-            if (!token.isNullOrBlank()) {
-                container.fileRepository.trashFile(item.driveAccountEmail, token, item.driveFileId)
+            if (token.isNullOrBlank()) {
+                _vaultStatusMessage.value = "Re-authorize ${item.driveAccountEmail} before deleting so Drive copy isn't orphaned."
+                _isVaultBusy.value = false
+                return@launch
             }
-            container.securityRepository.deleteVaultItem(item.id)
-            _vaultStatusMessage.value = "Deleted \"${item.displayName}\" from Vault."
+            when (val res = container.fileRepository.trashFile(item.driveAccountEmail, token, item.driveFileId)) {
+                is AppResult.Success -> {
+                    container.securityRepository.deleteVaultItem(item.id)
+                    _vaultStatusMessage.value = "Deleted \"${item.displayName}\" from Vault."
+                }
+                is AppResult.Error -> {
+                    _vaultStatusMessage.value = "Couldn't trash encrypted Drive file: ${res.message}"
+                }
+            }
             _isVaultBusy.value = false
         }
     }

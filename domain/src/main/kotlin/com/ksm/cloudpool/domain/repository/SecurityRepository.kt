@@ -15,6 +15,9 @@ interface SecurityRepository {
     suspend fun setLockScope(scope: LockScope)
     suspend fun setVaultWarningAccepted(accepted: Boolean)
     suspend fun setVaultPassphraseVerifier(verifier: String)
+    suspend fun setVaultRecoveryWrappedPassphrase(wrapped: String?)
+    suspend fun setVaultPassphraseAndRecovery(verifier: String, wrapped: String?)
+    suspend fun setPinAttemptState(failedAttempts: Int, lockedUntilMillis: Long)
     suspend fun saveVaultItem(item: VaultItem)
     suspend fun deleteVaultItem(id: String)
 }

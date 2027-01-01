@@ -29,6 +29,8 @@ import com.ksm.cloudpool.domain.backup.BackupAccountPool
 import com.ksm.cloudpool.domain.backup.GlobalDedupChecker
 import com.ksm.cloudpool.domain.model.DriveAccount
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.time.Instant
@@ -46,7 +48,7 @@ class PooledBackupWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = backupMutex.withLock {
         val provider = applicationContext as? DriveSyncDependenciesProvider
         val database = provider?.database ?: CloudPoolDatabase.create(applicationContext)
         val tokenCache = provider?.tokenCache ?: AccessTokenCache()
@@ -68,7 +70,7 @@ class PooledBackupWorker(
 
         val initialAccounts = accountDao.getAll().map { it.toDomain() }
         if (initialAccounts.isEmpty()) {
-            return Result.failure(
+            return@withLock Result.failure(
                 workDataOf(KEY_STATUS to "Connect at least one Google Drive account first."),
             )
         }
@@ -206,11 +208,17 @@ class PooledBackupWorker(
                 when (uploadResult) {
                     is AppResult.Success -> {
                         val dto = uploadResult.data
-                        val verifiedHash = dto.md5Checksum?.lowercase() ?: md5
+                        val verifiedHash = dto.md5Checksum?.lowercase()
+                        if (verifiedHash != null && verifiedHash != md5.lowercase()) {
+                            // Reject corrupt uploads instead of recording a verified backup receipt.
+                            apiClient.updateFile(accessToken = token, fileId = dto.id, trashed = true)
+                            shouldRetryTransient = true
+                            break
+                        }
                         val now = System.currentTimeMillis()
                         receiptDao.upsert(
                             BackupReceiptEntity(
-                                md5Hash = md5,
+                                md5Hash = md5.lowercase(),
                                 sizeBytes = candidate.sizeBytes,
                                 driveAccountEmail = targetAccount.email,
                                 driveFileId = dto.id,
@@ -219,7 +227,7 @@ class PooledBackupWorker(
                                 mimeType = dto.mimeType.ifBlank { candidate.mimeType },
                                 localUri = candidate.contentUri.toString(),
                                 backedUpAt = now,
-                                verifiedOnDrive = verifiedHash == md5 || dto.md5Checksum.isNullOrBlank(),
+                                verifiedOnDrive = verifiedHash == md5.lowercase() || dto.md5Checksum.isNullOrBlank(),
                             ),
                         )
                         // Also mirror the uploaded file in the offline Drive file index immediately.
@@ -290,7 +298,7 @@ class PooledBackupWorker(
                     status = msg,
                     allAccountsFull = allFull,
                 )
-                return Result.success(
+                return@withLock Result.success(
                     workDataOf(
                         KEY_UPLOADED to uploaded,
                         KEY_SKIPPED to skipped,
@@ -303,7 +311,7 @@ class PooledBackupWorker(
             }
 
             if (shouldRetryTransient) {
-                return Result.retry()
+                return@withLock Result.retry()
             }
         }
 
@@ -319,7 +327,7 @@ class PooledBackupWorker(
             if (activeAccount != null) {
                 authClient.getOrRefreshAccessToken(activeAccount.email)?.let { token ->
                     MasterIndexManager(receiptDao, apiClient)
-                        .exportAndUploadIndex(activeAccount, token)
+                        .exportAndUploadIndex(activeAccount, token, skipIfRemoteEncrypted = true)
                 }
             }
         }
@@ -338,7 +346,7 @@ class PooledBackupWorker(
         }
 
         val summaryText = "Backup complete: $uploaded uploaded, $skipped skipped duplicates, $failed failed."
-        return Result.success(
+        Result.success(
             workDataOf(
                 KEY_UPLOADED to uploaded,
                 KEY_SKIPPED to skipped,
@@ -481,6 +489,7 @@ class PooledBackupWorker(
     }
 
     companion object {
+        private val backupMutex = Mutex()
         private const val CHANNEL_ID = "cloudpool_backup_channel"
         private const val NOTIFICATION_ID = 4102
         private const val ROOT_CACHE_KEY = "__root__"

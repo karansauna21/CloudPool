@@ -80,10 +80,14 @@ fun CleanerScreen(
 ) {
     var selectedTab by remember { mutableStateOf(CleanerTab.EXACT) }
     val activeGroups = if (selectedTab == CleanerTab.EXACT) exactGroups else similarGroups
-    var selectedUris by remember(activeGroups) {
-        // Pre-select extra copies automatically while ALWAYS keeping each group's keepItem unselected!
+    var selectedUris by remember(selectedTab, activeGroups) {
+        // Pre-select exact SHA-256 duplicates only; leave heuristic SIMILAR photos opt-in.
         mutableStateOf(
-            activeGroups.flatMap { g -> g.extraItems.map { it.uri } }.toSet(),
+            if (selectedTab == CleanerTab.EXACT) {
+                activeGroups.flatMap { g -> g.extraItems.map { it.uri } }.toSet()
+            } else {
+                emptySet()
+            },
         )
     }
     var showConfirm by remember { mutableStateOf(false) }
@@ -118,7 +122,7 @@ fun CleanerScreen(
             )
         },
         bottomBar = {
-            if (selectedItems.isNotEmpty()) {
+            if (!isScanning && selectedItems.isNotEmpty()) {
                 Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Button(

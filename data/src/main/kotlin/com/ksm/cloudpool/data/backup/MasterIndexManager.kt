@@ -26,6 +26,7 @@ class MasterIndexManager(
         account: DriveAccount,
         accessToken: String,
         passphrase: String? = null,
+        skipIfRemoteEncrypted: Boolean = false,
     ): AppResult<Int> {
         val receipts = receiptDao.getAllVerified()
         val catalog = MasterIndexCatalog(
@@ -58,12 +59,33 @@ class MasterIndexManager(
             is AppResult.Error -> return folder
         }
 
-        val existing = driveApiClient.findFileByNameInFolder(
-            accessToken = accessToken,
-            name = INDEX_FILE_NAME,
-            parentId = indexFolderId,
-        )
-        val existingId = (existing as? AppResult.Success)?.data?.id
+        val existingId = when (
+            val existing = driveApiClient.findFileByNameInFolder(
+                accessToken = accessToken,
+                name = INDEX_FILE_NAME,
+                parentId = indexFolderId,
+            )
+        ) {
+            is AppResult.Success -> existing.data?.id
+            // Abort on transient lookup error instead of creating duplicate master_index.json files.
+            is AppResult.Error -> return existing
+        }
+
+        // Never silently overwrite an encrypted remote Master Index with plaintext JSON.
+        if (skipIfRemoteEncrypted && passphrase.isNullOrBlank() && !existingId.isNullOrBlank()) {
+            val out = ByteArrayOutputStream()
+            val dl = driveApiClient.downloadFile(
+                accessToken = accessToken,
+                fileId = existingId,
+                mimeType = INDEX_MIME_TYPE,
+                openOutputStream = { out },
+            )
+            if (dl is AppResult.Error) return dl
+            val remotePayload = String(out.toByteArray(), Charsets.UTF_8)
+            if (MasterIndexCrypto.isEncrypted(remotePayload)) {
+                return AppResult.Success(0)
+            }
+        }
 
         val result = if (!existingId.isNullOrBlank()) {
             driveApiClient.updateFileBytes(
@@ -103,21 +125,33 @@ class MasterIndexManager(
                 name = BackupClassifier.ROOT_BACKUP_FOLDER,
                 parentId = account.rootFolderId,
             )
-            val rootBackupId = (rootBackup as? AppResult.Success)?.data?.id ?: continue
+            if (rootBackup is AppResult.Error) {
+                lastError = rootBackup
+                continue
+            }
+            val rootBackupId = (rootBackup as AppResult.Success).data?.id ?: continue
 
             val indexFolder = driveApiClient.findFolderByName(
                 accessToken = token,
                 name = INDEX_FOLDER_NAME,
                 parentId = rootBackupId,
             )
-            val indexFolderId = (indexFolder as? AppResult.Success)?.data?.id ?: continue
+            if (indexFolder is AppResult.Error) {
+                lastError = indexFolder
+                continue
+            }
+            val indexFolderId = (indexFolder as AppResult.Success).data?.id ?: continue
 
             val fileRes = driveApiClient.findFileByNameInFolder(
                 accessToken = token,
                 name = INDEX_FILE_NAME,
                 parentId = indexFolderId,
             )
-            val fileDto = (fileRes as? AppResult.Success)?.data ?: continue
+            if (fileRes is AppResult.Error) {
+                lastError = fileRes
+                continue
+            }
+            val fileDto = (fileRes as AppResult.Success).data ?: continue
             foundAnyFile = true
 
             val out = ByteArrayOutputStream()
@@ -178,7 +212,7 @@ class MasterIndexManager(
             for (entry in merged) {
                 receiptDao.upsert(
                     BackupReceiptEntity(
-                        md5Hash = entry.md5,
+                        md5Hash = entry.md5.lowercase(),
                         sizeBytes = entry.size,
                         driveAccountEmail = entry.email,
                         driveFileId = entry.fileId,

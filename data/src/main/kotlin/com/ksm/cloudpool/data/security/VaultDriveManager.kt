@@ -8,6 +8,7 @@ import com.ksm.cloudpool.core.common.VaultCrypto
 import com.ksm.cloudpool.data.remote.DriveApiClient
 import com.ksm.cloudpool.domain.model.DriveAccount
 import com.ksm.cloudpool.domain.model.VaultItem
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
 
@@ -79,7 +80,9 @@ class VaultDriveManager(
 
                 is AppResult.Error -> uploadRes
             }
-        } catch (e: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             AppResult.Error(e.localizedMessage ?: "Failed to encrypt & upload Vault item.", cause = e)
         } finally {
             VaultCrypto.secureWipeFile(encryptedStaging)
@@ -92,8 +95,18 @@ class VaultDriveManager(
         passphrase: String,
     ): AppResult<File> {
         val encryptedTemp = File(encryptTempDir, "dl_${UUID.randomUUID()}.enc")
-        val ext = item.displayName.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
-        val decryptedFile = File(vaultTempDir, "view_${UUID.randomUUID()}$ext")
+        val safeExt = item.displayName
+            .substringAfterLast('.', "")
+            .filter { it.isLetterOrDigit() }
+            .take(10)
+            .takeIf { it.isNotBlank() }
+            ?.let { ".$it" }
+            .orEmpty()
+        val decryptedFile = File(vaultTempDir, "view_${UUID.randomUUID()}$safeExt")
+        val tempRootCanonical = vaultTempDir.canonicalPath + File.separator
+        if (!decryptedFile.canonicalPath.startsWith(tempRootCanonical)) {
+            return AppResult.Error("Invalid Vault filename.")
+        }
 
         return try {
             val dl = driveApiClient.downloadFile(
@@ -110,7 +123,10 @@ class VaultDriveManager(
                 }
             }
             AppResult.Success(decryptedFile)
-        } catch (e: Throwable) {
+        } catch (e: CancellationException) {
+            VaultCrypto.secureWipeFile(decryptedFile)
+            throw e
+        } catch (e: Exception) {
             VaultCrypto.secureWipeFile(decryptedFile)
             AppResult.Error("Wrong Vault passphrase or corrupted encrypted file.", cause = e)
         } finally {

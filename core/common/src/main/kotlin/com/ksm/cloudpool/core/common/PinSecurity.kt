@@ -31,6 +31,7 @@ object PinSecurity {
             val dec = Base64.getDecoder()
             val salt = dec.decode(parts[0])
             val expected = dec.decode(parts[1])
+            if (salt.size != SALT_BYTES || expected.size != KEY_BITS / 8) return@runCatching false
             val actual = derive(pin, salt)
             MessageDigest.isEqual(expected, actual)
         }.getOrDefault(false)
@@ -49,7 +50,40 @@ object PinSecurity {
     }
 
     private fun derive(pin: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, ITERATIONS, KEY_BITS)
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val chars = pin.toCharArray()
+        val spec = PBEKeySpec(chars, salt, ITERATIONS, KEY_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            chars.fill('\u0000')
+        }
+    }
+}
+
+/**
+ * Pure Kotlin PIN brute-force cooldown policy (5 consecutive failed attempts -> 30s lock).
+ */
+object PinAttemptThrottle {
+    const val MAX_FREE_ATTEMPTS = 5
+    const val COOLDOWN_MILLIS = 30_000L
+
+    fun nextLockoutUntilMillis(
+        failedAttemptsAfterMiss: Int,
+        nowMillis: Long,
+    ): Long = if (failedAttemptsAfterMiss >= MAX_FREE_ATTEMPTS) {
+        nowMillis + COOLDOWN_MILLIS
+    } else {
+        0L
+    }
+
+    fun remainingCooldownSeconds(
+        lockedUntilMillis: Long,
+        nowMillis: Long,
+    ): Int {
+        val remaining = lockedUntilMillis - nowMillis
+        if (remaining <= 0L) return 0
+        val seconds = if (remaining > Long.MAX_VALUE - 999L) Long.MAX_VALUE / 1000L else (remaining + 999L) / 1000L
+        return seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }

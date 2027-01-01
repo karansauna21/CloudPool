@@ -124,7 +124,8 @@ class DriveApiClient(
         val query = buildString {
             append("mimeType = '${MimeTypes.GOOGLE_FOLDER}' and name = '$escapedName' and trashed = false")
             if (!parentId.isNullOrBlank()) {
-                append(" and '$parentId' in parents")
+                val escapedParentId = parentId.replace("\\", "\\\\").replace("'", "\\'")
+                append(" and '$escapedParentId' in parents")
             }
         }
         val url = "$BASE_URL/files".toHttpUrl()
@@ -175,7 +176,11 @@ class DriveApiClient(
                 parents = parentId?.takeIf { it.isNotBlank() }?.let { listOf(it) },
             ),
         )
-        val safeMime = mimeType.ifBlank { "application/octet-stream" }
+        val safeMime = mimeType
+            .replace("\r", "")
+            .replace("\n", "")
+            .trim()
+            .ifBlank { "application/octet-stream" }
 
         val multipartBody = object : RequestBody() {
             override fun contentType() = "multipart/related; boundary=$boundary".toMediaType()
@@ -236,7 +241,8 @@ class DriveApiClient(
         val query = buildString {
             append("name = '$escapedName' and trashed = false")
             if (!parentId.isNullOrBlank()) {
-                append(" and '$parentId' in parents")
+                val escapedParentId = parentId.replace("\\", "\\\\").replace("'", "\\'")
+                append(" and '$escapedParentId' in parents")
             }
         }
         val url = "$BASE_URL/files".toHttpUrl()

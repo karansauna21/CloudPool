@@ -31,10 +31,10 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.ksm.cloudpool.CloudPoolApp
 import com.ksm.cloudpool.MainActivity
 import com.ksm.cloudpool.R
 import com.ksm.cloudpool.core.common.ByteFormat
-import com.ksm.cloudpool.data.local.CloudPoolDatabase
 import com.ksm.cloudpool.data.local.preferences.BackupPreferencesDataStore
 import com.ksm.cloudpool.data.worker.BackupScheduler
 import kotlinx.coroutines.flow.first
@@ -62,8 +62,8 @@ class CloudPoolWidget : GlanceAppWidget() {
     }
 
     private suspend fun loadSnapshot(context: Context): WidgetSnapshot {
-        val db = CloudPoolDatabase.create(context)
-        val accounts = runCatching { db.driveAccountDao().getAll() }.getOrDefault(emptyList())
+        val db = (context.applicationContext as? CloudPoolApp)?.container?.database
+        val accounts = runCatching { db?.driveAccountDao()?.getAll().orEmpty() }.getOrDefault(emptyList())
         val prefs = runCatching { BackupPreferencesDataStore(context).observe().first() }.getOrNull()
         val lastBackup = prefs?.lastAutoBackupAt ?: 0L
         return WidgetSnapshot(

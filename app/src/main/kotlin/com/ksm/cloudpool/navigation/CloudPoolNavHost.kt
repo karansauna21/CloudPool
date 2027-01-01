@@ -127,6 +127,7 @@ fun CloudPoolNavHost(
     val isVaultUnlocked by viewModel.isVaultUnlocked.collectAsStateWithLifecycle()
     val isVaultBusy by viewModel.isVaultBusy.collectAsStateWithLifecycle()
     val vaultStatusMessage by viewModel.vaultStatusMessage.collectAsStateWithLifecycle()
+    val generatedRecoveryKey by viewModel.generatedRecoveryKey.collectAsStateWithLifecycle()
     val updatePreferences by viewModel.updatePreferences.collectAsStateWithLifecycle()
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsStateWithLifecycle()
@@ -482,7 +483,16 @@ fun CloudPoolNavHost(
     val currentDestination = navBackStackEntry?.destination
     val onSensitiveDestination =
         currentDestination?.hasRoute(DrivesRoute::class) == true ||
-            currentDestination?.hasRoute(VaultRoute::class) == true
+            currentDestination?.hasRoute(VaultRoute::class) == true ||
+            currentDestination?.hasRoute(SettingsRoute::class) == true ||
+            currentDestination?.hasRoute(FilesRoute::class) == true ||
+            currentDestination?.hasRoute(GlobalSearchRoute::class) == true ||
+            currentDestination?.hasRoute(LargeFilesRoute::class) == true ||
+            (currentDestination?.hasRoute(PlayerRoute::class) == true &&
+                runCatching {
+                    val route = navBackStackEntry?.toRoute<PlayerRoute>()
+                    route != null && (!route.isLocal || route.localUri?.contains("vault_decrypted_temp") == true)
+                }.getOrDefault(false))
     val shouldShowLockOverlay = appLockPreferences.isEnabled && isAppLocked &&
         (appLockPreferences.scope == LockScope.WHOLE_APP || onSensitiveDestination)
 
@@ -493,8 +503,12 @@ fun CloudPoolNavHost(
             subtitle = if (appLockPreferences.scope == LockScope.WHOLE_APP) {
                 "Unlock CloudPool to continue"
             } else {
-                "Unlock to access Drives & Vault"
+                "Unlock to access Drives, Settings & Vault"
             },
+            initialFailedAttempts = appLockPreferences.pinFailedAttempts,
+            initialLockedUntilMillis = appLockPreferences.pinLockedUntilMillis,
+            onAttemptStateChanged = viewModel::updatePinAttemptState,
+            onResetPin = viewModel::setAppLockPin,
             onUnlocked = viewModel::unlockApp,
         )
         return
@@ -565,11 +579,12 @@ fun CloudPoolNavHost(
     }
 
     val shareGalleryItems: (List<GalleryMediaItem>) -> Unit = { items ->
-        val localUris = items.mapNotNull { it.localUri?.let(Uri::parse) }
-        if (localUris.size == 1) {
+        val localItems = items.mapNotNull { item -> item.localUri?.let { item to Uri.parse(it) } }
+        val localUris = localItems.map { it.second }
+        if (localItems.size == 1) {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = items.first().mimeType
-                putExtra(Intent.EXTRA_STREAM, localUris.first())
+                type = localItems.first().first.mimeType
+                putExtra(Intent.EXTRA_STREAM, localItems.first().second)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(sendIntent, "Share media"))
@@ -841,6 +856,8 @@ fun CloudPoolNavHost(
                     items = vaultItems,
                     isUnlocked = isVaultUnlocked,
                     isVaultConfigured = appLockPreferences.hasVaultConfigured,
+                    hasRecoveryKey = appLockPreferences.hasVaultRecoveryKey,
+                    generatedRecoveryKey = generatedRecoveryKey,
                     warningAccepted = appLockPreferences.vaultWarningAccepted,
                     isBusy = isVaultBusy,
                     statusMessage = vaultStatusMessage,
@@ -849,6 +866,9 @@ fun CloudPoolNavHost(
                     onAcceptWarning = viewModel::acceptVaultWarning,
                     onCreatePassphrase = viewModel::createVaultPassphrase,
                     onUnlockPassphrase = viewModel::unlockVaultPassphrase,
+                    onRecoverWithKey = viewModel::recoverVaultWithKey,
+                    onGenerateRecoveryKey = viewModel::generateNewVaultRecoveryKey,
+                    onDismissGeneratedRecoveryKey = viewModel::dismissGeneratedRecoveryKey,
                     onLockVault = viewModel::lockVault,
                     onUploadEncryptedFile = { vaultUploadLauncher.launch(arrayOf("*/*")) },
                     onViewItem = { item ->
@@ -888,6 +908,9 @@ fun CloudPoolNavHost(
                     },
                     onApplyPreset = { names ->
                         viewModel.applyBackupFolderPreset(context, names)
+                    },
+                    onAddPreset = { names ->
+                        viewModel.addBackupFoldersToSelection(context, names)
                     },
                     onAddCustomSafFolder = { backupSafFolderLauncher.launch(null) },
                     onRemoveCustomSafFolder = { folder ->
@@ -1061,7 +1084,7 @@ fun CloudPoolNavHost(
                         isLoadingToken = true
                         val file = viewModel.getFile(route.accountEmail, route.fileId)
                         sourceUrl = file?.streamUrl
-                            ?: "https://www.googleapis.com/drive/v3/files/${route.fileId}?alt=media"
+                            ?: "https://www.googleapis.com/drive/v3/files/${Uri.encode(route.fileId)}?alt=media"
                         accessToken = viewModel.getAccessTokenForEmail(route.accountEmail)
                         isLoadingToken = false
                     } else {

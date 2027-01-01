@@ -19,12 +19,18 @@ data class AppLockPreferences(
     val scope: LockScope = LockScope.WHOLE_APP,
     val vaultWarningAccepted: Boolean = false,
     val vaultPassphraseVerifier: String? = null,
+    val vaultRecoveryWrappedPassphrase: String? = null,
+    val pinFailedAttempts: Int = 0,
+    val pinLockedUntilMillis: Long = 0L,
 ) {
     val hasPinConfigured: Boolean
         get() = !pinHash.isNullOrBlank()
 
     val hasVaultConfigured: Boolean
         get() = !vaultPassphraseVerifier.isNullOrBlank()
+
+    val hasVaultRecoveryKey: Boolean
+        get() = !vaultRecoveryWrappedPassphrase.isNullOrBlank()
 }
 
 data class VaultItem(

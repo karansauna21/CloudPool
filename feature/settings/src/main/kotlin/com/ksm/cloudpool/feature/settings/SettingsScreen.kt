@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ksm.cloudpool.core.common.ByteFormat
+import com.ksm.cloudpool.core.common.PinSecurity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.ksm.cloudpool.core.designsystem.R as DsR
 import com.ksm.cloudpool.core.designsystem.theme.previewAccentColor
 import com.ksm.cloudpool.core.designsystem.theme.previewBackgroundColor
@@ -128,6 +133,8 @@ fun SettingsScreen(
 ) {
     var currentPage by remember { mutableStateOf(SettingsPage.HUB) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var pendingPinVerificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val scope = rememberCoroutineScope()
 
     BackHandler(enabled = currentPage != SettingsPage.HUB) {
         currentPage = SettingsPage.HUB
@@ -527,17 +534,29 @@ fun SettingsScreen(
                                     description = "Uses Fingerprint/Face with PBKDF2-hashed PIN fallback",
                                     checked = appLockPreferences.isEnabled,
                                     onCheckedChange = { enable ->
-                                        if (enable && !appLockPreferences.hasPinConfigured) {
-                                            showPinDialog = true
-                                        } else {
-                                            onToggleAppLock(enable)
+                                        when {
+                                            enable && !appLockPreferences.hasPinConfigured -> {
+                                                showPinDialog = true
+                                            }
+                                            !enable && appLockPreferences.hasPinConfigured -> {
+                                                pendingPinVerificationAction = { onToggleAppLock(false) }
+                                            }
+                                            else -> {
+                                                onToggleAppLock(enable)
+                                            }
                                         }
                                     },
                                 )
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { showPinDialog = true }
+                                        .clickable {
+                                            if (appLockPreferences.hasPinConfigured) {
+                                                pendingPinVerificationAction = { showPinDialog = true }
+                                            } else {
+                                                showPinDialog = true
+                                            }
+                                        }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                 ) {
                                     Text(
@@ -763,6 +782,65 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPinDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingPinVerificationAction?.let { onVerified ->
+        var currentPinInput by remember { mutableStateOf("") }
+        var verifyError by remember { mutableStateOf<String?>(null) }
+        var verifying by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!verifying) pendingPinVerificationAction = null },
+            title = { Text("Verify Current PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter your current App Lock PIN to continue.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = currentPinInput,
+                        onValueChange = { currentPinInput = it.filter(Char::isDigit).take(8); verifyError = null },
+                        label = { Text("Current PIN") },
+                        singleLine = true,
+                        enabled = !verifying,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
+                    verifyError?.takeIf { it.isNotBlank() }?.let { err ->
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = currentPinInput.length >= 4 && !verifying,
+                    onClick = {
+                        val candidate = currentPinInput
+                        verifying = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.Default) {
+                                PinSecurity.verifyPin(candidate, appLockPreferences.pinHash)
+                            }
+                            verifying = false
+                            if (ok) {
+                                pendingPinVerificationAction = null
+                                onVerified()
+                            } else {
+                                verifyError = "Incorrect PIN."
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (verifying) "Checking…" else "Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !verifying, onClick = { pendingPinVerificationAction = null }) {
+                    Text("Cancel")
+                }
             },
         )
     }

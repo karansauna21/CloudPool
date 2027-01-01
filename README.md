@@ -84,13 +84,13 @@ flowchart LR
 ## 📥 Download & Install
 
 1. Go to **[GitHub Releases](https://github.com/karansauna21/CloudPool/releases/latest)**.
-2. Download **`CloudPool-v3.0.4.apk`** (and optional `.sha256` checksum to verify integrity).
+2. Download **`CloudPool-v3.0.5.apk`** (and optional `.sha256` checksum to verify integrity).
 3. Install the APK on Android **8.0 (API 26)** or newer.
 4. *(If building your own signed APK, follow [SETUP_DRIVE.md](SETUP_DRIVE.md) to register your keystore's SHA-1 in Google Cloud Console.)*
 
 > **Verify APK checksum (optional):**
 > ```bash
-> sha256sum -c CloudPool-v3.0.4.apk.sha256
+> sha256sum -c CloudPool-v3.0.5.apk.sha256
 > ```
 
 ---

@@ -2,6 +2,17 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [3.0.5] - 2027-01-01
+
+### Added
+- **App Lock PIN Recovery Combo:** Added **"Forgot PIN?"** flow on `AppLockScreen` supporting **Device Lock Re-Verify** (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL` on API 30+ / `KeyguardManager` credential confirm on API 26–29) + **Biometric Reset**, plus a **persisted 5-try 30-second brute-force cooldown** (`PinAttemptThrottle`).
+- **Encrypted Vault Master Recovery Key:** Zero-knowledge 16-char unambiguous key (`XXXX-XXXX-XXXX-XXXX`) that wraps the Vault passphrase with **AES-256-GCM + PBKDF2-HMAC-SHA256** (`VaultRecoveryKey`). Auto-generated on new Vault setup, creatable anytime inside existing unlocked Vaults, with copy button, confirmation checkbox, and **"Forgot passphrase? Use Recovery Key"** unlock flow that keeps all existing Drive files readable without re-uploading.
+
+### Testing
+- Added `VaultRecoveryKeyTest` covering key alphabet/format, case/dash-insensitive wrap/unwrap round-trip, wrong-key failure, and 5-try 30s cooldown policy.
+
+---
+
 ## [3.0.4] - 2026-12-31
 
 ### Fixed
