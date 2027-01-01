@@ -211,7 +211,7 @@ class PooledBackupWorker(
                         val verifiedHash = dto.md5Checksum?.lowercase()
                         if (verifiedHash != null && verifiedHash != md5.lowercase()) {
                             // Reject corrupt uploads instead of recording a verified backup receipt.
-                            apiClient.updateFile(accessToken = token, fileId = dto.id, trashed = true)
+                            apiClient.updateFileMetadata(accessToken = token, fileId = dto.id, trashed = true)
                             shouldRetryTransient = true
                             break
                         }
