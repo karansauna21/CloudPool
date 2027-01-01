@@ -2,6 +2,13 @@
 
 All notable changes to **CloudPool** (`com.ksm.cloudpool`) will be documented in this file.
 
+## [3.0.6] - 2027-01-01
+
+### Fixed
+- Fixed `PooledBackupWorker` compile error (`updateFileMetadata`) and released clean signed APK build including all `v3.0.5` App Lock, Vault Recovery Key, MediaStore dedup, Master Index encryption safety, and CI security fixes.
+
+---
+
 ## [3.0.5] - 2027-01-01
 
 ### Added
